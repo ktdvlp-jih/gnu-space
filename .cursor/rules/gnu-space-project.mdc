@@ -1,0 +1,45 @@
+---
+description: GNU-SPACE 프로젝트 맥락·아키텍처·개발 원칙
+alwaysApply: true
+---
+
+# GNU-SPACE
+
+**정체성:** 경상대학교 캠퍼스 정보를 AI·공간 기술로 제공하는 모바일 플랫폼. 2018 GNUMap2(경상대MAP) 전면 리팩토링.
+
+**저장소:** `e:\workspace\gnu-space`
+
+## 스택
+
+| 영역 | 기술 |
+|------|------|
+| Mobile | Bare React Native, TypeScript, TanStack Query, Zustand |
+| Backend | Spring Boot 3.5, Java 21, JPA, Flyway, JWT |
+| DB | PostgreSQL 17, PostGIS, pgvector |
+| AI | FastAPI 3.12, OpenAI Embedding/LLM/Vision |
+| Infra | Docker는 **배포 단계** (`deploy/`) — 로컬 개발은 Gradle/Uvicorn 직접 실행 |
+
+## 경로
+
+| 영역 | 경로 |
+|------|------|
+| 문서 | `docs/` |
+| Backend | `backend/` (`com.gnu.space`) |
+| Mobile | `mobile/` (`com.gnuspace`) |
+| AI | `ai-service/` |
+| 마이그레이션 | `scripts/migrate-sqlite-to-pg/` |
+| Legacy | `docs/legacy/` |
+| Docker (나중에) | `deploy/` |
+
+## API
+
+- `GET /api/v1/buildings` — 목록
+- `GET /api/v1/buildings/search?q=` — 검색
+- `GET /api/v1/buildings/nearby?lat=&lon=&radius=` — PostGIS
+- `POST /ai/search/rag` — AI Q&A (FastAPI :8000)
+
+## 개발 원칙
+
+1. legacy 분석 → 문제 설명 → 신규 구조 → **작은 단위** 구현
+2. Git 커밋·문서 **한글 우선**
+3. Docker 없이 로컬 PostgreSQL + `./gradlew :backend:bootRun` 우선

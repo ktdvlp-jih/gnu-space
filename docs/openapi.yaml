@@ -1,0 +1,77 @@
+openapi: 3.0.3
+info:
+  title: GNU-SPACE API
+  version: 0.1.0
+  description: Spring Boot REST API (building, department, floor map)
+
+servers:
+  - url: http://localhost:8080
+
+paths:
+  /api/v1/buildings:
+    get:
+      summary: Building list
+      tags: [Building]
+      responses:
+        '200':
+          description: OK
+
+  /api/v1/buildings/search:
+    get:
+      summary: Search buildings
+      tags: [Building]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+
+  /api/v1/buildings/nearby:
+    get:
+      summary: Nearby buildings (PostGIS)
+      tags: [Building]
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lon
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: radius
+          in: query
+          schema:
+            type: number
+            default: 200
+      responses:
+        '200':
+          description: OK
+
+  /api/v1/buildings/{id}:
+    get:
+      summary: Building detail
+      tags: [Building]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: OK
+
+  /api/v1/auth/login:
+    post:
+      summary: JWT login
+      tags: [Auth]
+      responses:
+        '200':
+          description: accessToken

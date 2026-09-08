@@ -1,0 +1,49 @@
+name: Deploy (self-hosted)
+
+# master 푸시 시 Ubuntu 서버 self-hosted runner에서 docker compose 배포
+# Runner 라벨: self-hosted, linux, gnu-space
+# Secrets: DEPLOY_JWT_SECRET, DEPLOY_DB_PASSWORD, OPENAI_API_KEY(optional)
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'backend/**'
+      - 'ai-service/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, gnu-space]
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write .env
+        env:
+          JWT_SECRET: ${{ secrets.DEPLOY_JWT_SECRET }}
+          POSTGRES_PASSWORD: ${{ secrets.DEPLOY_DB_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          cat > .env <<EOF
+          POSTGRES_DB=gnu_space
+          POSTGRES_USER=gnuspace
+          POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+          JWT_SECRET=${JWT_SECRET}
+          OPENAI_API_KEY=${OPENAI_API_KEY:-}
+          HTTP_PORT=80
+          EOF
+
+      - name: Docker Compose up
+        run: docker compose --env-file .env up -d --build
+
+      - name: Smoke health
+        run: |
+          sleep 15
+          curl -fsS "http://127.0.0.1/actuator/health" | grep -q UP
+          curl -fsS "http://127.0.0.1/ai/health" | grep -q UP

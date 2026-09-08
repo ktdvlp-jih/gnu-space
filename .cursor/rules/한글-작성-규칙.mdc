@@ -1,0 +1,68 @@
+---
+description: Git 커밋·문서 파일명·본문은 가능한 한 한글을 우선 사용
+alwaysApply: true
+---
+
+# 한글 우선 작성 규칙
+
+이 프로젝트에서 AI가 생성·수정하는 산출물은 **한글을 최우선**으로 사용한다.
+
+## Git 커밋
+
+- 커밋 메시지는 **반드시 한글**로 작성한다.
+- 제목·본문 모두 한글을 기본으로 한다.
+- 영어는 고유명사·API·라이브러리명·식별자 등 **한글로 쓰기 어려운 경우에만** 허용한다.
+
+```text
+# ✅ GOOD
+feat: 건물 검색을 DB 기반으로 통합
+
+AndroidX 마이그레이션 전 DBHelper 중복 초기화 문제를 정리함.
+
+# ❌ BAD
+feat: integrate building search with database
+```
+
+## Markdown 파일명
+
+- 새로 만드는 `.md` 파일은 **한글 파일명**을 사용한다.
+- 공백 대신 하이픈(`-`) 또는 언더스코어(`_`)를 사용한다.
+
+```text
+# ✅ GOOD
+기술스택.md
+리팩토링-계획.md
+데이터베이스-스키마.md
+
+# ❌ BAD
+TECH_STACK.md
+refactoring-plan.md
+```
+
+- 예외: 업계 관례상 유지하는 파일만 영문 허용 (`README.md`, `LICENSE`, `CHANGELOG.md` 등).
+
+## 문서·주석·설명 본문
+
+- README, 주석, PR 설명, 사용자 안내 등 **설명성 텍스트는 한글 우선**으로 작성한다.
+- 코드 식별자, API 이름, 공식 문서 인용, 에러 메시지 원문 등은 영어 사용 가능.
+- 같은 개념을 한글과 영어로 중복 설명하지 말고, **한글 설명 + 필요 시 영어 용어 병기** 형태를 선호한다.
+
+```markdown
+# ✅ GOOD
+## 데이터베이스 마이그레이션
+Room `Migration` 객체로 `building` 테이블에 `floor` 컬럼을 추가함.
+
+# ❌ BAD (불필요한 영문 위주)
+## Database Migration
+Add floor column to building table using Room Migration.
+```
+
+## 코드 내 주석
+
+- 비즈니스 로직·의도 설명 주석은 한글로 작성한다.
+- `@Override`, 라이브러리 어노테이션 등 프레임워크 관례는 그대로 둔다.
+
+## AI 응답
+
+- 사용자와의 대화 응답도 **한글**을 기본으로 한다.
+- 기술 용어는 맥락상 자연스러우면 영어 병기 가능 (예: AndroidX, Room, Gradle).
