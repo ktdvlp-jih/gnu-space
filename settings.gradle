@@ -1,0 +1,3 @@
+rootProject.name = 'gnu-space'
+
+include 'backend'

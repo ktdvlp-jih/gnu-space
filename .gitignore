@@ -1,0 +1,31 @@
+*.iml
+.gradle
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+
+# Backend
+backend/build/
+
+# Mobile
+mobile/node_modules/
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/ios/Pods/
+mobile/.env
+
+# AI
+ai-service/.env
+ai-service/__pycache__/
+ai-service/**/__pycache__/
+
+# Env
+.env
+.env.local
+deploy/.env
+
+# SpecStory (statistics only)
+.specstory/statistics.json

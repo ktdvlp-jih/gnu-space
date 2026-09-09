@@ -1,0 +1,6 @@
+# 로컬에서 migrate.py 등으로 DB에 붙을 때만 사용
+#   docker compose -f docker-compose.yml -f docker-compose.override.dev.yml up -d
+services:
+  postgres:
+    ports:
+      - "5432:5432"
