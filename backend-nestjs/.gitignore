@@ -1,0 +1,13 @@
+# 빌드 산출물·의존성
+dist/
+node_modules/
+*.tsbuildinfo
+
+# 환경변수 — 실제 값이 든 파일은 커밋하지 않는다 (키 이름만 .env.example 에)
+.env
+.env.*
+!.env.example
+
+# 로그·OS
+*.log
+.DS_Store
