@@ -1,0 +1,307 @@
+import { INestApplication } from '@nestjs/common';
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+
+/**
+ * 라우팅·인증·DB를 포함하므로 e2e 로 검증한다.
+ * 로컬 개발 DB(gnu_space)에 읽기 전용으로 접근한다 (/ready 의 SELECT 1).
+ *
+ * 검증 대상은 "클라이언트가 보는 것" — 상태코드와 본문이다.
+ * 기준 계약: docs/migration/API-INVENTORY.md
+ *
+ * 건물의 실제 PK(id)는 환경마다 다르다 — 로컬 DB는 과거 작업으로 시퀀스가
+ * 전진해 59~116 이지만, 신규 DB(CI)는 BIGSERIAL 이 1부터 시작한다. 그래서
+ * id 를 하드코딩하지 않고 legacyBuildNum(동번호, 레거시 데이터에 고정된 값)
+ * 으로 대상을 찾아 그 응답의 id 를 쓴다. 이렇게 하면 동일한 GNU-SPACE 데이터가
+ * 적재된 어떤 DB 에서도(로컬이든 CI든) 테스트가 그대로 성립한다.
+ */
+describe('App (e2e)', () => {
+  let app: INestApplication;
+  /** legacyBuildNum(동번호) → id. beforeAll 에서 한 번 채운다. */
+  let idByLegacyNum: Map<number, number>;
+
+  async function idOf(legacyBuildNum: number): Promise<number> {
+    const id = idByLegacyNum.get(legacyBuildNum);
+    if (id === undefined) {
+      throw new Error(`legacyBuildNum=${legacyBuildNum} 인 건물이 시드 데이터에 없다`);
+    }
+    return id;
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    await app.init();
+    await app.getHttpAdapter().getInstance().ready();
+
+    const res = await request(app.getHttpServer()).get('/api/v1/buildings').expect(200);
+    idByLegacyNum = new Map(
+      res.body.map((b: { id: number; legacyBuildNum: number }) => [b.legacyBuildNum, b.id]),
+    );
+  });
+
+  afterAll(async () => {
+    // 커넥션·타이머를 닫는다. 남겨두면 Jest 가 종료되지 않는다.
+    await app.close();
+  });
+
+  describe('GET /actuator/health — 기존 Spring 계약', () => {
+    it('200 과 {"status":"UP"} 를 정확히 반환한다', async () => {
+      const res = await request(app.getHttpServer()).get('/actuator/health').expect(200);
+
+      // nginx 2종·compose healthcheck·deploy.yml 스모크가 이 본문에 의존한다
+      expect(res.body).toEqual({ status: 'UP' });
+    });
+  });
+
+  describe('GET /ready — 신규 준비성 프로브', () => {
+    it('DB에 도달하면 200 과 database UP 을 반환한다', async () => {
+      const res = await request(app.getHttpServer()).get('/ready').expect(200);
+
+      expect(res.body).toEqual({ status: 'UP', database: 'UP' });
+    });
+  });
+
+  describe('POST /api/v1/auth/login', () => {
+    it('정상 자격증명이면 200 과 accessToken·tokenType 을 반환한다 (201 아님)', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ username: 'mobile', password: 'mobile123' })
+        .expect(200);
+
+      expect(Object.keys(res.body).sort()).toEqual(['accessToken', 'tokenType']);
+      expect(res.body.tokenType).toBe('Bearer');
+      expect(typeof res.body.accessToken).toBe('string');
+    });
+
+    it('비밀번호가 틀리면 401 과 기존 오류 본문 형식을 반환한다', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ username: 'mobile', password: 'wrong' })
+        .expect(401);
+
+      expect(res.body).toEqual({
+        status: 401,
+        error: 'Unauthorized',
+        message: '인증 실패',
+      });
+    });
+
+    it('빈 본문은 400 이 아니라 401 이다 (기존 계약 보존)', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({})
+        .expect(401);
+
+      expect(res.body.message).toBe('인증 실패');
+    });
+  });
+
+  describe('GET /api/v1/buildings — 목록', () => {
+    it('200 과 58건을 id 오름차순으로 반환한다', async () => {
+      const res = await request(app.getHttpServer()).get('/api/v1/buildings').expect(200);
+
+      expect(res.body).toHaveLength(58);
+      const ids = res.body.map((b: { id: number }) => b.id);
+      expect(ids).toEqual([...ids].sort((a, b) => a - b));
+    });
+
+    it('응답 필드가 기존 BuildingSummaryResponse 와 동일하다', async () => {
+      const res = await request(app.getHttpServer()).get('/api/v1/buildings').expect(200);
+
+      expect(Object.keys(res.body[0]).sort()).toEqual([
+        'college', 'id', 'imageUrl', 'latitude', 'legacyBuildNum',
+        'longitude', 'name', 'wifi',
+      ]);
+      // id 가 문자열이 아니라 number 여야 한다 (pg 는 int8 을 문자열로 반환한다)
+      expect(typeof res.body[0].id).toBe('number');
+      expect(typeof res.body[0].latitude).toBe('number');
+      expect(typeof res.body[0].wifi).toBe('boolean');
+    });
+  });
+
+  describe('GET /api/v1/buildings/search', () => {
+    /**
+     * 동번호 별칭 검색. SQL 은 `ORDER BY b.name ASC` — DB 콜레이션에 위임한다.
+     *
+     * 2026-11-27 발견: 같은 콜레이션 이름(`en_US.utf8`)이라도 한글 정렬 결과가
+     * macOS(Homebrew libc) 와 Linux(glibc, CI·배포 컨테이너와 동일) 사이에서
+     * 다르다 — "교육문화센터" 와 "예술관" 의 순서가 뒤바뀐다. 이는 애플리케이션
+     * 코드가 아니라 SQL 이 위임한 DB 콜레이션 구현의 플랫폼 차이이며, 기존 Spring
+     * 구현도 동일하게 이 위험을 안고 있었다(동일한 ORDER BY name ASC 위임).
+     *
+     * 그래서 이 e2e(환경 비의존, CI 포함 어디서나 통과해야 함)는 **집합**만
+     * 검증한다. 정확한 순서 일치는 "같은 머신·같은 DB에서 Spring 과 NestJS 를
+     * 둘 다 띄워 비교"하는 `baseline/compare.py`(로컬 전용)의 책임으로 분리한다
+     * — 그 경우 두 서버가 동일 OS·동일 콜레이션을 보므로 순서가 결정적으로 일치한다.
+     */
+    it('q=30 이면 별칭으로 5건을 찾는다 (정확한 순서는 compare.py 가 로컬에서 검증)', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/search?q=30')
+        .expect(200);
+
+      expect(new Set(res.body.map((b: { name: string }) => b.name))).toEqual(
+        new Set(['교육문화센터', '예술관', '컴퓨터과학관', '교육1호관', '교육2호관']),
+      );
+    });
+
+    it('한글 검색어가 동작한다', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/search')
+        .query({ q: '도서관' })
+        .expect(200);
+
+      expect(res.body.length).toBeGreaterThan(0);
+      expect(res.body.map((b: { name: string }) => b.name)).toContain('도서관');
+    });
+
+    // 빈 검색어는 findAll 폴백 — 정렬이 name ASC 가 아니라 id ASC 가 된다.
+    // "첫 건물이 id ASC 로 정렬된 전체 목록의 첫 건물과 같다"로 검증한다.
+    it('q 가 빈 값이면 전체 58건을 findAll 과 동일한 순서로 반환한다', async () => {
+      const all = await request(app.getHttpServer()).get('/api/v1/buildings').expect(200);
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/search?q=')
+        .expect(200);
+
+      expect(res.body).toEqual(all.body);
+    });
+
+    // 승인된 의도적 차이: 기존 Spring 은 500 이었다 (deviations.json)
+    it('q 가 없으면 400 이다 (기존 500 에서 의도적 변경)', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/search')
+        .expect(400);
+
+      expect(res.body.status).toBe(400);
+      expect(res.body.error).toBe('Bad Request');
+    });
+  });
+
+  describe('GET /api/v1/buildings/nearby — PostGIS', () => {
+    it('radius=300 이면 26건을 거리순으로 반환하고 최근접은 컴퓨터과학관이다', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/nearby?lat=35.1545&lon=128.0985&radius=300')
+        .expect(200);
+
+      expect(res.body).toHaveLength(26);
+      expect(res.body[0].name).toBe('컴퓨터과학관');
+      const distances = res.body.map((b: { distanceMeters: number }) => b.distanceMeters);
+      expect(distances).toEqual([...distances].sort((a, b) => a - b));
+    });
+
+    it('radius 를 생략하면 기본값 200 이 적용된다', async () => {
+      const withDefault = await request(app.getHttpServer())
+        .get('/api/v1/buildings/nearby?lat=35.1545&lon=128.0985')
+        .expect(200);
+      const explicit = await request(app.getHttpServer())
+        .get('/api/v1/buildings/nearby?lat=35.1545&lon=128.0985&radius=200')
+        .expect(200);
+
+      expect(withDefault.body).toEqual(explicit.body);
+    });
+
+    it('응답 필드가 기존 NearbyBuildingResponse 와 동일하다 (목록 DTO 와 다름)', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/nearby?lat=35.1545&lon=128.0985')
+        .expect(200);
+
+      expect(Object.keys(res.body[0]).sort()).toEqual([
+        'college', 'distanceMeters', 'id', 'latitude', 'longitude', 'name',
+      ]);
+    });
+
+    it('lat 이 없으면 400 (기존 500 에서 의도적 변경)', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/buildings/nearby?lon=128.0985')
+        .expect(400);
+    });
+
+    it('lat 이 숫자가 아니면 400', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/buildings/nearby?lat=abc&lon=128.0985')
+        .expect(400);
+    });
+  });
+
+  describe('GET /api/v1/buildings/:id — 상세', () => {
+    it('학과를 포함해 반환한다 (학과 순서는 DB 가 부여한 순서)', async () => {
+      const id = await idOf(30); // 30동 = 컴퓨터과학관
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/${id}`)
+        .expect(200);
+
+      expect(res.body.name).toBe('컴퓨터과학관');
+      expect(res.body.departments.map((d: { deptName: string }) => d.deptName)).toEqual([
+        '컴퓨터과학과', '컴퓨터비전연구실',
+      ]);
+      expect(Object.keys(res.body.departments[0]).sort()).toEqual([
+        'deptName', 'description', 'id', 'roomNumber', 'webPage',
+      ]);
+    });
+
+    it('없는 건물은 404 와 기존 오류 본문을 반환한다', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/999999')
+        .expect(404);
+
+      expect(res.body).toEqual({
+        status: 404,
+        error: 'Not Found',
+        message: 'Building not found',
+      });
+    });
+
+    it('id 가 숫자가 아니면 400 (기존 500 에서 의도적 변경)', async () => {
+      await request(app.getHttpServer()).get('/api/v1/buildings/abc').expect(400);
+    });
+
+    // 정적 경로가 :id 보다 우선 매칭되는지 (Fastify 는 구체성 기준)
+    it('search·nearby 가 :id 로 해석되지 않는다', async () => {
+      await request(app.getHttpServer()).get('/api/v1/buildings/search?q=30').expect(200);
+      await request(app.getHttpServer())
+        .get('/api/v1/buildings/nearby?lat=35.1545&lon=128.0985')
+        .expect(200);
+    });
+  });
+
+  describe('GET /api/v1/buildings/:id/floors — 층별 지도', () => {
+    it('floor 오름차순으로 반환한다', async () => {
+      const id = await idOf(30); // 30동 = 컴퓨터과학관, floor_map 에 3·4층 데이터가 있다
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/${id}/floors`)
+        .expect(200);
+
+      expect(res.body.map((f: { floor: number }) => f.floor)).toEqual([3, 4]);
+    });
+
+    it('건물은 있고 층 데이터가 없으면 200 과 빈 배열이다', async () => {
+      const id = await idOf(2); // 2동 = 도서관, floor_map 에 데이터 없음
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/${id}/floors`)
+        .expect(200);
+
+      expect(res.body).toEqual([]);
+    });
+
+    it('없는 건물이면 404 다', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/buildings/999999/floors')
+        .expect(404);
+    });
+  });
+
+  describe('전역 인증 Guard — 기본 차단 태세', () => {
+    it('정의되지 않은 경로는 404 다 (기존 Spring 은 403 — 문서화된 허용 차이)', async () => {
+      const res = await request(app.getHttpServer()).get('/api/v1/secret').expect(404);
+
+      // 오류 본문 형식은 기존과 동일하게 유지된다
+      expect(res.body.status).toBe(404);
+      expect(res.body.error).toBe('Not Found');
+    });
+  });
+});
