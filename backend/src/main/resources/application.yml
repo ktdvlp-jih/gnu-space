@@ -18,6 +18,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # 한글 검색 쿼리 등 non-ASCII 허용 (미인코딩 시에도 Tomcat이 바로 400 내지 않게)
+  tomcat:
+    relaxed-query-chars: "|,{,},[,]"
 
 gnuspace:
   jwt:

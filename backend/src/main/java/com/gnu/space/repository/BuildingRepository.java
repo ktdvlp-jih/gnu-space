@@ -13,7 +13,6 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
     @Query("""
             SELECT DISTINCT b FROM Building b
             LEFT JOIN FETCH b.departments
-            LEFT JOIN FETCH b.aliases
             WHERE b.id = :id
             """)
     Optional<Building> findDetailById(@Param("id") Long id);
