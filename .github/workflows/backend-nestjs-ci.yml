@@ -1,0 +1,225 @@
+name: Backend NestJS CI
+
+# e2e 는 2026-11-27 부터 id 비의존(legacyBuildNum 으로 동적 조회)으로 재작성되어
+# 여기서도 실제 레거시 데이터를 적재해 실행한다. 신규 DB(BIGSERIAL 1부터, 로컬과
+# id 값이 다름)에서 24/24 통과를 직접 검증했다 — docs/migration/MIGRATION-PLAN.md 참조.
+#
+# compare.py(구-신 API 응답 구조 비교)는 여전히 로컬 전용이다: 그 도구는 "같은 DB를
+# 보는 두 서버의 응답을 비교"하는 것이라 id 가 달라도 원칙적으로 동작하지만, 저장된
+# baseline/spring/*.json 은 Spring 을 다시 띄우지 않고 과거 1회 캡처한 스냅샷이라
+# CI 에서 재현할 수 없다. CI 와 무관하게 로컬 회귀 게이트로 유지한다.
+#
+# postgres 는 GitHub Actions `services:`(사전 빌드 이미지 전제)를 쓰지 않고 매 job 에서
+# deploy/docker/postgres 를 직접 빌드해 docker run 한다. postgis/postgis:17-3.5(Debian 11
+# bullseye) 는 PGDG 가 bullseye 저장소 서비스를 중단해(404, 2026-11-27 확인) pgvector 를
+# 설치할 방법이 없었다 — deploy/README.md·인프라-구성.md 의 "PostGIS+pgvector 기본 제공"
+# 전제가 틀렸던 것이다. deploy/docker/postgres/Dockerfile 이 17-3.7(Debian 13 trixie, PGDG
+# 서비스 중)로 올려 pgvector 를 실제로 설치한다.
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'backend-nestjs/**'
+      - '.github/workflows/backend-nestjs-ci.yml'
+  pull_request:
+    paths:
+      - 'backend-nestjs/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-nestjs
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend-nestjs/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify build output layout
+        # drizzle.config.ts 를 tsconfig include 에 넣으면 추론 rootDir 가 바뀌어
+        # 산출물이 dist/src/ 로 밀리고 start:prod 와 Dockerfile CMD 가 깨진다.
+        # 마이그레이션 SQL 은 nest-cli assets 로 복사되어야 한다.
+        run: |
+          set -eu
+          test -f dist/main.js
+          test -f dist/database/migrate.js
+          test -f dist/database/migrations/0000_baseline.sql
+          test -f dist/database/migrations/meta/_journal.json
+          test "$(find dist -name '*.spec.js' | wc -l)" -eq 0
+          echo "산출물 레이아웃 정상"
+
+
+  e2e:
+    # 실제 레거시 데이터를 적재한 뒤 e2e 24종을 돌린다. id 값은 로컬과 다르지만
+    # (BIGSERIAL 1부터) 테스트가 legacyBuildNum 으로 동적 조회하므로 영향 없다.
+    runs-on: ubuntu-latest
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: gnu_space
+      DB_USER: gnuspace
+      DB_PASSWORD: ci-ephemeral-postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start Postgres (PostGIS + pgvector)
+        run: |
+          set -eu
+          docker build -t gnuspace-postgres-ci deploy/docker/postgres
+          docker run -d --name gnuspace-postgres-ci \
+            -e POSTGRES_DB=gnu_space -e POSTGRES_USER=gnuspace -e POSTGRES_PASSWORD=ci-ephemeral-postgres \
+            -p 5432:5432 \
+            -v "$PWD/deploy/docker/postgres/init-pgvector.sql:/docker-entrypoint-initdb.d/01-pgvector.sql:ro" \
+            gnuspace-postgres-ci
+          for i in $(seq 1 30); do
+            docker exec gnuspace-postgres-ci pg_isready -U gnuspace >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec gnuspace-postgres-ci pg_isready -U gnuspace
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend-nestjs/package-lock.json
+
+      - name: Install Node dependencies
+        working-directory: backend-nestjs
+        run: npm ci
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/migrate-sqlite-to-pg/requirements.txt
+
+      - name: Install migration script dependencies
+        working-directory: scripts/migrate-sqlite-to-pg
+        run: pip install -r requirements.txt
+
+      - name: Apply Drizzle baseline (schema only)
+        working-directory: backend-nestjs
+        run: npm run db:migrate
+
+      - name: Seed legacy data
+        # docs/legacy/android-app/res/db/main.db 는 git 추적 대상이라 체크아웃에 포함된다.
+        working-directory: scripts/migrate-sqlite-to-pg
+        run: |
+          python3 migrate.py --dsn "postgresql://gnuspace:ci-ephemeral-postgres@localhost:5432/gnu_space"
+
+      - name: Verify seeded building count
+        env:
+          PGPASSWORD: ci-ephemeral-postgres
+        run: |
+          set -eu
+          count=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM building;")
+          echo "building=$count"
+          test "$count" -eq 58
+
+      - name: Run e2e tests
+        working-directory: backend-nestjs
+        run: npm run test:e2e
+
+  migration-smoke:
+    # Baseline 이 "완전히 빈 신규 DB" 에서 기존과 동일한 스키마를 만드는지 검증한다.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-nestjs
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: gnu_space
+      DB_USER: gnuspace
+      # 수명이 job 뿐인 CI 전용 컨테이너 자격증명이다. 외부에 노출되지 않으며
+      # 운영 비밀값이 아니다.
+      DB_PASSWORD: ci-ephemeral-postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start Postgres (PostGIS + pgvector)
+        working-directory: .
+        run: |
+          set -eu
+          docker build -t gnuspace-postgres-ci deploy/docker/postgres
+          docker run -d --name gnuspace-postgres-ci \
+            -e POSTGRES_DB=gnu_space -e POSTGRES_USER=gnuspace -e POSTGRES_PASSWORD=ci-ephemeral-postgres \
+            -p 5432:5432 \
+            -v "$PWD/deploy/docker/postgres/init-pgvector.sql:/docker-entrypoint-initdb.d/01-pgvector.sql:ro" \
+            gnuspace-postgres-ci
+          for i in $(seq 1 30); do
+            docker exec gnuspace-postgres-ci pg_isready -U gnuspace >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec gnuspace-postgres-ci pg_isready -U gnuspace
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend-nestjs/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply Drizzle baseline
+        run: npm run db:migrate
+
+      - name: Verify schema created
+        env:
+          PGPASSWORD: ci-ephemeral-postgres
+        run: |
+          set -eu
+          tables=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
+            "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('campus','building','building_alias','department','floor_map','campus_document');")
+          indexes=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
+            "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename IN ('campus','building','building_alias','department','floor_map','campus_document');")
+          gist=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
+            "SELECT count(*) FROM pg_indexes WHERE indexname='idx_building_location' AND indexdef ILIKE '%gist%';")
+          hnsw=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
+            "SELECT count(*) FROM pg_indexes WHERE indexname='idx_campus_document_embedding' AND indexdef ILIKE '%hnsw%';")
+          vecdim=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
+            "SELECT format_type(atttypid, atttypmod) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.relname='campus_document' AND a.attname='embedding';")
+          campus=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM campus;")
+          echo "tables=$tables indexes=$indexes gist=$gist hnsw=$hnsw embedding=$vecdim campus=$campus"
+          test "$tables" -eq 6
+          test "$indexes" -eq 16
+          test "$gist" -eq 1
+          test "$hnsw" -eq 1
+          test "$vecdim" = "vector(1536)"
+          test "$campus" -eq 1
+
+      - name: Baseline is idempotent
+        # 재실행 시 저널이 1건으로 유지되어야 한다 (중복 적용 없음).
+        env:
+          PGPASSWORD: ci-ephemeral-postgres
+        run: |
+          set -eu
+          npm run db:migrate
+          journal=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM drizzle.__drizzle_migrations;")
+          campus=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM campus;")
+          echo "journal=$journal campus=$campus"
+          test "$journal" -eq 1
+          test "$campus" -eq 1
