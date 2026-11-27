@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import React, {useEffect, useMemo} from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -6,7 +6,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import {Camera, useCameraDevice} from 'react-native-vision-camera';
+import {
+  Camera,
+  useCameraDevice,
+  useCameraPermission,
+} from 'react-native-vision-camera';
 import {useNearbyBuildings} from '../hooks/useBuildings';
 import {useUserLocation} from '../hooks/useUserLocation';
 import {bearingDegrees, calcOverlayPosition, useSensors} from '../hooks/useSensors';
@@ -24,6 +28,7 @@ const COLLEGE_COLORS: Record<string, string> = {
 
 export function ARScreen() {
   const device = useCameraDevice('back');
+  const {hasPermission, requestPermission} = useCameraPermission();
   const {location} = useUserLocation(true);
   const {data: nearby, isLoading} = useNearbyBuildings(
     location?.latitude,
@@ -32,6 +37,12 @@ export function ARScreen() {
   );
   const {sensor, arSupported} = useSensors(true);
   const screenWidth = Dimensions.get('window').width;
+
+  useEffect(() => {
+    if (!hasPermission) {
+      requestPermission();
+    }
+  }, [hasPermission, requestPermission]);
 
   const overlays = useMemo(() => {
     if (!location || !nearby) return [];
@@ -46,6 +57,14 @@ export function ARScreen() {
       return {...b, x, color: COLLEGE_COLORS[b.college ?? ''] ?? '#4CAF50'};
     });
   }, [location, nearby, sensor.azimuth, screenWidth]);
+
+  if (!hasPermission) {
+    return (
+      <View style={styles.center}>
+        <Text>카메라 권한이 필요합니다. 설정에서 허용해 주세요.</Text>
+      </View>
+    );
+  }
 
   if (!device) {
     return (
@@ -78,7 +97,8 @@ export function ARScreen() {
       )}
       <View style={styles.statusBar}>
         <Text style={styles.statusText}>
-          AR {arSupported ? '네이티브 지원' : '센서 모드'} · 방위 {sensor.azimuth.toFixed(0)}°
+          AR {arSupported ? '네이티브 지원' : '센서 모드'} · 방위{' '}
+          {sensor.azimuth.toFixed(0)}° · 주변 {overlays.length}
         </Text>
       </View>
     </View>
@@ -87,7 +107,12 @@ export function ARScreen() {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#000'},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
   loader: {position: 'absolute', top: '50%'},
   marker: {
     position: 'absolute',

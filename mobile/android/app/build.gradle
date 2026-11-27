@@ -84,6 +84,11 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+        // 로컬 HTTP(에뮬→PC) 허용. Maps 키는 로컬에선 빈 값 가능.
+        manifestPlaceholders = [
+            usesCleartextTraffic: "true",
+            GOOGLE_MAPS_API_KEY: (project.findProperty("GOOGLE_MAPS_API_KEY") ?: "")
+        ]
     }
     signingConfigs {
         debug {

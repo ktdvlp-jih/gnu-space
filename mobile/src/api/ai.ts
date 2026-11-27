@@ -1,6 +1,5 @@
 import axios from 'axios';
-
-const AI_BASE_URL = process.env.AI_BASE_URL ?? 'http://10.0.2.2:8000';
+import {AI_BASE_URL} from './client';
 
 export const aiClient = axios.create({
   baseURL: AI_BASE_URL,
@@ -13,7 +12,20 @@ export interface RagResponse {
   sources: string[];
 }
 
+export interface VisionResponse {
+  building_hint: string;
+}
+
 export async function searchRag(question: string): Promise<RagResponse> {
   const {data} = await aiClient.post<RagResponse>('/search/rag', {question});
+  return data;
+}
+
+export async function visionBuilding(
+  imageBase64: string,
+): Promise<VisionResponse> {
+  const {data} = await aiClient.post<VisionResponse>('/vision/building', {
+    image_base64: imageBase64,
+  });
   return data;
 }

@@ -16,12 +16,23 @@ type Props = NativeStackScreenProps<RootStackParamList, 'BuildingDetail'>;
 
 export function BuildingDetailScreen({route, navigation}: Props) {
   const {buildingId} = route.params;
-  const {data: building, isLoading} = useBuilding(buildingId);
+  const {data: building, isLoading, isError, refetch} = useBuilding(buildingId);
 
-  if (isLoading || !building) {
+  if (isLoading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#0066cc" />
+      </View>
+    );
+  }
+
+  if (isError || !building) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.empty}>건물 정보를 불러오지 못했습니다.</Text>
+        <TouchableOpacity style={styles.button} onPress={() => refetch()}>
+          <Text style={styles.buttonText}>다시 시도</Text>
+        </TouchableOpacity>
       </View>
     );
   }

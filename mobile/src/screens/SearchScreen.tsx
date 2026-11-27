@@ -6,12 +6,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
+import type {CompositeScreenProps} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {BuildingListItem} from '../components/BuildingListItem';
 import {useBuildingSearch, useBuildings} from '../hooks/useBuildings';
-import type {RootStackParamList} from '../navigation/types';
+import type {MainTabParamList, RootStackParamList} from '../navigation/types';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Search'>;
+type Props = CompositeScreenProps<
+  BottomTabScreenProps<MainTabParamList, 'Search'>,
+  NativeStackScreenProps<RootStackParamList>
+>;
 
 export function SearchScreen({navigation}: Props) {
   const [query, setQuery] = useState('');

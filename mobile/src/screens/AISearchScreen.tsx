@@ -53,7 +53,9 @@ export function AISearchScreen() {
       </View>
 
       {rag.isError ? (
-        <Text style={styles.error}>AI 서비스 연결 실패 (localhost:8000 확인)</Text>
+        <Text style={styles.error}>
+          AI 서비스 연결 실패 — AI_BASE_URL(기본 :8000) 확인
+        </Text>
       ) : null}
 
       <FlatList
