@@ -1,0 +1,19 @@
+# 호스트 nginx 없이 한 방 HTTP 스모크할 때만:
+#   docker compose -f docker-compose.yml -f docker-compose.edge.yml --env-file .env up -d --build
+# 운영 정본은 호스트 nginx (docs/인프라-구성.md). 이 파일의 nginx 는 127.0.0.1 만 연다.
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: gnuspace-nginx-edge
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${EDGE_HTTP_PORT:-9688}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - gnuspace

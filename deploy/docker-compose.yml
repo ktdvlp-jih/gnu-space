@@ -1,12 +1,19 @@
+# GNU-SPACE prod Compose — ggury 패턴: 127.0.0.1 바인드만, TLS는 호스트 nginx
+# 문서: docs/인프라-구성.md
 services:
   postgres:
-    image: postgis/postgis:17-3.5
+    # postgis/postgis:17-3.5 단독으로는 pgvector 가 없다(2026-11-27 확인·수정).
+    # docker/postgres/Dockerfile 이 PostGIS+pgvector 를 함께 설치한 이미지를 빌드한다.
+    build:
+      context: ./docker/postgres
     container_name: gnuspace-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-gnu_space}
       POSTGRES_USER: ${POSTGRES_USER:-gnuspace}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55932}:5432"
     volumes:
       - gnuspace_pg_data:/var/lib/postgresql/data
       - ./docker/postgres/init-pgvector.sql:/docker-entrypoint-initdb.d/01-pgvector.sql:ro
@@ -18,10 +25,14 @@ services:
       timeout: 5s
       retries: 12
 
+  # Core API — NestJS + Fastify (2026-11-27 전환)
+  # 롤백: dockerfile 을 backend/Dockerfile(Spring Boot)로 되돌리면 복구된다.
+  #       Spring 소스와 Flyway 파일은 보존되어 있다.
+  #       환경변수 키는 양쪽이 동일하므로 environment 블록은 수정할 필요가 없다.
   backend:
     build:
       context: ..
-      dockerfile: backend/Dockerfile
+      dockerfile: backend-nestjs/Dockerfile
     container_name: gnuspace-backend
     restart: unless-stopped
     depends_on:
@@ -34,13 +45,18 @@ services:
       DB_USER: ${POSTGRES_USER:-gnuspace}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      # 운영은 로그인 해시가 필수다(없으면 백엔드가 기동하지 않는다). 값은 BCrypt 해시이며
+      # `$` 를 포함하므로 .env 에서 반드시 작은따옴표로 감싼다: AUTH_MOBILE_PASSWORD_HASH='$2b$10$...'
+      AUTH_MOBILE_PASSWORD_HASH: ${AUTH_MOBILE_PASSWORD_HASH:?set AUTH_MOBILE_PASSWORD_HASH in .env}
       SERVER_PORT: 8080
+    ports:
+      - "127.0.0.1:${API_PORT:-9680}:8080"
     networks:
       - gnuspace
-    expose:
-      - "8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health || exit 1"]
+      # /actuator/health 는 프로세스 생존만, /ready 는 DB 도달까지 확인한다.
+      # Node 22 의 global fetch 를 쓰므로 wget/curl 설치가 필요 없다.
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8080/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 15s
       timeout: 5s
       retries: 8
@@ -58,32 +74,19 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-gnuspace}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gnu_space}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # /embeddings/sync 쓰기 엔드포인트 보호용. 미설정이면 해당 엔드포인트가
+      # 503(비활성)로 동작한다 — 무인증 공개보다 안전한 기본값.
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-}
+    ports:
+      - "127.0.0.1:${AI_PORT:-9780}:8000"
     networks:
       - gnuspace
-    expose:
-      - "8000"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
       interval: 15s
       timeout: 5s
       retries: 8
       start_period: 20s
-
-  nginx:
-    image: nginx:1.27-alpine
-    container_name: gnuspace-nginx
-    restart: unless-stopped
-    depends_on:
-      backend:
-        condition: service_healthy
-      ai-service:
-        condition: service_healthy
-    ports:
-      - "${HTTP_PORT:-80}:80"
-    volumes:
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    networks:
-      - gnuspace
 
 networks:
   gnuspace:
