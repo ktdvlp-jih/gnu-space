@@ -53,16 +53,6 @@ dependencies {
     testImplementation 'org.springframework.security:spring-security-test'
 }
 
-def generated = layout.buildDirectory.dir('generated/sources/annotationProcessor/java/main')
-
-sourceSets {
-    main {
-        java {
-            srcDir generated
-        }
-    }
-}
-
 tasks.named('compileJava') {
     options.compilerArgs += [
             '-Amapstruct.defaultComponentModel=spring',
