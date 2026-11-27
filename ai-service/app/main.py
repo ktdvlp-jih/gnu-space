@@ -1,11 +1,12 @@
+import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai_client import create_embedding, rag_answer, vision_building_hint
 from app.config import settings
-from app.db import get_pool, search_similar_documents
+from app.db import get_pool, search_similar_documents, to_vector_literal
 from app.schemas import (
     EmbeddingSyncRequest,
     RagSearchRequest,
@@ -15,6 +16,31 @@ from app.schemas import (
 )
 
 pool = None
+
+
+def require_internal_key(
+    x_internal_api_key: str | None = Header(default=None),
+) -> None:
+    """
+    쓰기 엔드포인트를 내부 호출로 제한한다.
+
+    배경: 이 서비스는 CORS 가 모든 origin 을 허용하고 nginx 가 /ai/ 를 외부에
+    공개한다. 인증이 없으면 누구나 campus_document 에 문서를 삽입하고 OpenAI
+    비용을 유발할 수 있었다.
+
+    키가 설정되지 않으면 허용하지 않고 비활성(503)으로 닫는다. 설정 누락이
+    곧 무인증 공개가 되는 상황을 만들지 않기 위한 fail-closed 기본값이다.
+    """
+    expected = settings.internal_api_key
+    if not expected:
+        raise HTTPException(
+            503, "INTERNAL_API_KEY 미설정 — 이 엔드포인트는 비활성 상태입니다"
+        )
+    if x_internal_api_key is None or not secrets.compare_digest(
+        x_internal_api_key, expected
+    ):
+        # 타이밍 차이로 키를 추측하지 못하게 compare_digest 를 쓴다.
+        raise HTTPException(401, "내부 인증 실패")
 
 
 @asynccontextmanager
@@ -72,7 +98,7 @@ async def vision_building(body: VisionBuildingRequest):
     return VisionBuildingResponse(building_hint=hint)
 
 
-@app.post("/embeddings/sync")
+@app.post("/embeddings/sync", dependencies=[Depends(require_internal_key)])
 async def embeddings_sync(body: EmbeddingSyncRequest):
     if pool is None:
         raise HTTPException(503, "DB 연결 없음")
@@ -87,6 +113,6 @@ async def embeddings_sync(body: EmbeddingSyncRequest):
         body.title,
         body.content,
         body.source_type,
-        embedding,
+        to_vector_literal(embedding),
     )
     return {"status": "ok", "title": body.title}

@@ -8,6 +8,10 @@ async def get_pool() -> asyncpg.Pool:
     return await asyncpg.create_pool(settings.database_url, min_size=1, max_size=5)
 
 
+def to_vector_literal(embedding: list[float]) -> str:
+    return "[" + ",".join(str(float(x)) for x in embedding) + "]"
+
+
 async def search_similar_documents(pool: asyncpg.Pool, embedding: list[float], limit: int = 5) -> list[dict]:
     rows = await pool.fetch(
         """
@@ -18,7 +22,7 @@ async def search_similar_documents(pool: asyncpg.Pool, embedding: list[float], l
         ORDER BY embedding <=> $1::vector
         LIMIT $2
         """,
-        embedding,
+        to_vector_literal(embedding),
         limit,
     )
     return [dict(r) for r in rows]
