@@ -34,12 +34,12 @@ check building_id "$API/api/v1/buildings/$bid"
 check floors "$API/api/v1/buildings/$bid/floors"
 check swagger "$API/swagger-ui/index.html"
 
-echo "=== AI $AI ==="
+echo "=== AI (모바일 경로: NestJS $API/api/v1/ai/*) — FastAPI $AI 는 내부 서비스 ==="
 check ai_health "$AI/health"
 rag_code=$(curl -s -o /tmp/gnu-rag.json -w '%{http_code}' \
   -H 'Content-Type: application/json' \
   -d '{"question":"도서관 어디야?"}' \
-  "$AI/search/rag")
+  "$API/api/v1/ai/search/rag")
 if [[ "$rag_code" == "200" ]]; then
   echo "OK  rag ($rag_code) — $(python3 -c "import json; d=json.load(open('/tmp/gnu-rag.json')); print(d.get('answer','')[:80])")"
 else
@@ -49,7 +49,7 @@ fi
 vis_code=$(curl -s -o /tmp/gnu-vis.json -w '%{http_code}' \
   -H 'Content-Type: application/json' \
   -d '{"image_base64":"dGVzdA=="}' \
-  "$AI/vision/building")
+  "$API/api/v1/ai/vision/building")
 if [[ "$vis_code" == "200" ]]; then
   echo "OK  vision ($vis_code)"
 else

@@ -54,7 +54,7 @@ export function AISearchScreen() {
 
       {rag.isError ? (
         <Text style={styles.error}>
-          AI 서비스 연결 실패 — AI_BASE_URL(기본 :8000) 확인
+          AI 서비스 연결 실패 — API 서버와 AI 서비스 상태를 확인하세요
         </Text>
       ) : null}
 

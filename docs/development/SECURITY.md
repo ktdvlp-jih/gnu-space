@@ -54,8 +54,8 @@ cd backend-nestjs && node -e "console.log(require('bcryptjs').hashSync(process.a
 | 규정 | 설정 | 검증 |
 |---|---|---|
 | 로그인 무차별 대입 방어 | `/api/v1/auth/login` IP당 **5회/분**, burst 5, 초과 시 **429** | 연속 12회 → 6회 통과 후 429 **[확인]** |
-| 비용 유발 경로 제한 | `/ai/` IP당 30회/분, burst 10 | 설정 **[확인]**, 부하 동작은 **[미확인]** |
-| 쓰기 경로 외부 차단 | `location = /ai/embeddings/sync { return 403; }` (앱 인증과 이중 방어) | 설정 **[확인]** |
+| 비용 유발 경로 제한 | `/api/v1/ai/` IP당 30회/분, burst 10 | 14연속 호출 → 8회 통과 후 429 **[확인]** (Phase 8) |
+| FastAPI 비공개 | nginx 에서 `/ai/` 프록시 제거 — 외부는 `/api/v1/ai/*`(NestJS)만. FastAPI CORS 제거 | `/ai/search/rag` → 404 **[확인]** (Phase 8) |
 | 버전 노출 제거 | `server_tokens off` | `Server: nginx`(버전 없음) **[확인]** |
 | 기본 보안 헤더 | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` | 응답 헤더 **[확인]** |
 | 속도 제한이 다른 API에 번지지 않는다 | 정확 일치(`=`) location에만 적용 | 목록 12회 전부 200 **[확인]** |
@@ -77,6 +77,6 @@ cd backend-nestjs && node -e "console.log(require('bcryptjs').hashSync(process.a
 ## 6. 알려진 한계 (정직하게)
 
 - **로그인 속도 제한은 IP 기준이다.** 대형 NAT(캠퍼스 공용 IP) 뒤의 정상 사용자가 서로 영향을 줄 수 있다. 모바일 로그인은 드물어 현재는 허용 가능하나, 문제가 되면 계정(username) 기준 제한을 앱 레벨에 추가해야 한다.
-- **`/ai/` 직접 호출 구조가 남아 있다.** 모바일이 FastAPI를 직접 호출하므로(결정 ①, 분리 유지) 읽기 경로(`/search/rag`, `/vision/building`)는 인증이 없다. 속도 제한은 비용 방어일 뿐 인증이 아니다.
+- **AI 읽기 경로(`/api/v1/ai/search/rag`, `/vision/building`)는 인증이 없다.** 기존 동작을 보존한 것이다(모바일에 로그인 UI 가 없음). FastAPI 는 더 이상 외부에 노출되지 않으며, 속도 제한은 비용 방어일 뿐 인증이 아니다. 모바일 로그인 도입 시 `@Public()` 제거를 검토한다.
 - **개발 모드(비운영)에서는 `mobile/mobile123`이 통한다.** 개발 편의를 위한 의도된 동작이며 운영에서만 차단한다.
 - `.specstory` 대화 기록은 2026-11-29 이력에서 제거했다(force push). `.idea` 는 과거 이력에 남아 있다.

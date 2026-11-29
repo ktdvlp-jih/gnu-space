@@ -36,7 +36,7 @@ alwaysApply: true
 - `GET /api/v1/buildings` — 목록
 - `GET /api/v1/buildings/search?q=` — 검색
 - `GET /api/v1/buildings/nearby?lat=&lon=&radius=` — PostGIS
-- `POST /ai/search/rag` — AI Q&A (FastAPI :8000)
+- `POST /api/v1/ai/search/rag` — AI Q&A (NestJS → 내부 FastAPI)
 
 ## 개발 원칙
 
