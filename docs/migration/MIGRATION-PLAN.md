@@ -679,7 +679,7 @@ postgres 는 공식 이미지가 `chown`/`gosu` 를 쓰므로 `cap_drop` 을 적
 | 12 문서 | 완료 — `docs/architecture/*`, `docs/development/{TECH-STACK,LOCAL-SETUP,TESTING}`, `docs/deployment/DEPLOYMENT` 신설, `deploy/README` 갱신 | — | 기존 한글 문서(`docs/실행-가이드.md` 등)는 구버전 내용(8081·Spring) 포함 가능 — 신규 문서를 정본으로 본다 |
 
 ### 이번 점검에서 새로 발견한 사항
-- `mobile/jest.config.js` 가 참조하는 `@react-native/jest-preset` 미설치 → `npm test` 불가(우회: `npm run test:logic`).
+- `mobile/jest.config.js` 가 참조하는 `@react-native/jest-preset` 미설치 → `npm test` 불가였다. **해결(2026-11-29, 승인 후):** `@react-native/jest-preset@0.86.0`(RN 이 peer 로 0.86.0 을 고정) 설치, `jest.setup.js`(maps/camera/geolocation mock)·CSS stub·`transformIgnorePatterns` 추가 → 21건 통과.
 - compose 가 컨테이너를 재생성하면 컨테이너형 nginx 가 이전 IP 를 캐시해 502 가 난다 → 재시작 필요.
 - 모바일 `.env` 의 API 주소는 LAN IP 이므로, 시뮬레이터/실기기 검증 시 백엔드가 LAN 에서 접근 가능해야 한다.
 - `.specstory`·`.idea` 는 force push 로 전체 이력에서 제거했다(사용자 승인).

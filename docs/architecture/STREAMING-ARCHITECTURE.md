@@ -47,5 +47,5 @@ event: error     data: {"message":"..."}
 
 ## 테스트 실행
 
-- 모바일 로직: `cd mobile && npm run test:logic`. `npm test`(jest.config.js)는 `@react-native/jest-preset` 이 설치되어 있지 않아 실행되지 않는다(기존부터의 공백, 의존성 설치는 별도 승인 사항).
+- 모바일: `cd mobile && npm test` (21건, App 렌더 스모크 포함).
 - 백엔드: `cd backend-nestjs && npx jest && npx jest --config test/jest-e2e.json test/ai.e2e-spec.ts`

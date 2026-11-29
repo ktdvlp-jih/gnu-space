@@ -20,6 +20,6 @@
 ## 알려진 사항
 
 - **실기기에서는 localhost 를 쓸 수 없다.** `mobile/.env` 의 `API_BASE_URL` 을 PC 의 LAN IP 로 둔다(같은 Wi-Fi). 로컬 nginx/백엔드가 LAN 에서 접근 가능해야 한다(compose 는 기본 `127.0.0.1` 바인드).
-- `npm test`(`jest.config.js`)는 `@react-native/jest-preset` 미설치로 실행되지 않는다. 로직 테스트는 `npm run test:logic`.
+- 테스트: `cd mobile && npm test`(Jest + `@react-native/jest-preset@0.86.0`, 네이티브 모듈 mock 은 `jest.setup.js`, CSS 는 `__mocks__/styleMock.js`).
 - 로그인 UI 가 없다 — `login()` API 함수는 있으나 화면에서 호출하지 않는다.
 - 층별 지도 데이터는 3행뿐이고 `map_path` 가 `"TODO"` 라 실제 이미지가 없다.

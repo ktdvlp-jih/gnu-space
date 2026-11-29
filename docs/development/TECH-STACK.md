@@ -23,5 +23,4 @@ Redis/BullMQ(비동기 요구 없음), gRPC, Prisma/TypeORM, Expo, `ky`/`react-n
 
 ## 알려진 공백
 
-- `mobile`: `@react-native/jest-preset` 미설치 → `npm test` 불가(`npm run test:logic` 사용).
 - `postgis/postgis` 이미지는 arm64 매니페스트가 없어 compose 에서 `platform: linux/amd64` 로 고정(Apple Silicon 에서는 에뮬레이션).
