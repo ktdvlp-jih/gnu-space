@@ -6,6 +6,10 @@ services:
     # docker/postgres/Dockerfile 이 PostGIS+pgvector 를 함께 설치한 이미지를 빌드한다.
     build:
       context: ./docker/postgres
+    # postgis/postgis 는 arm64 이미지를 제공하지 않는다(no match for platform).
+    # Apple Silicon 개발 PC 에서도 뜨도록 amd64 로 고정한다(에뮬레이션, 느릴 수 있음).
+    # 운영·CI(x86_64 Linux)에서는 네이티브로 동작하므로 영향이 없다.
+    platform: linux/amd64
     container_name: gnuspace-postgres
     restart: unless-stopped
     environment:
