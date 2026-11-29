@@ -1,5 +1,7 @@
 # Xcode 설치 후 체크리스트
 
+> ⚠ 구버전 문서(2026-11-30 표시). 현재 실행 절차는 [development/LOCAL-SETUP.md](./development/LOCAL-SETUP.md) 를 따른다(AI 주소는 `AI_BASE_URL` 이 아니라 `API_BASE_URL` 하나).
+
 Xcode App Store 설치가 끝난 뒤, **아이폰/시뮬레이터 실행** 전에 아래만 순서대로 하면 됩니다.  
 (그 전까지는 Backend·AI·`local-smoke.sh`로 API 검증 가능)
 
