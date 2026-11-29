@@ -1,0 +1,1 @@
+{"status":500,"message":"Method parameter 'lat': Failed to convert value of type 'java.lang.String' to required type 'double'; For input string: \"abc\"","error":"Internal Server Error"}

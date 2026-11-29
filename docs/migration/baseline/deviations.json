@@ -1,0 +1,35 @@
+{
+  "_comment": [
+    "승인된 의도적 계약 차이만 선언한다. 여기 없는 불일치는 회귀로 간주해 실패시킨다.",
+    "엔드포인트를 통째로 무시하지 않는다 — 승인된 상태코드 전이와 정확히 일치할 때만",
+    "approved-deviation 으로 인정하고, 다르면 incompatible 로 실패시킨다.",
+    "근거: docs/migration/API-INVENTORY.md, docs/migration/MIGRATION-PLAN.md 결정 ②"
+  ],
+  "deviations": {
+    "search_noparam": {
+      "old_status": "500", "new_status": "400",
+      "approved": "2026-11-26",
+      "reason": "기존 Spring 은 필수 파라미터 누락을 포괄 Exception 핸들러가 삼켜 500 을 반환했다(결함). 결정 ② 에 따라 400 으로 정상화. 모바일은 enabled 가드로 빈 호출을 막아 영향 없음."
+    },
+    "nearby_nolat": {
+      "old_status": "500", "new_status": "400",
+      "approved": "2026-11-26",
+      "reason": "동일 — 필수 파라미터 lat 누락. 결정 ②."
+    },
+    "nearby_badlat": {
+      "old_status": "500", "new_status": "400",
+      "approved": "2026-11-26",
+      "reason": "동일 — lat 타입 변환 실패. 결정 ②."
+    },
+    "detail_badid": {
+      "old_status": "500", "new_status": "400",
+      "approved": "2026-11-26",
+      "reason": "동일 — path 파라미터 id 타입 변환 실패. ParseIntPipe 기본 동작. 결정 ②."
+    },
+    "protected_noauth": {
+      "old_status": "403", "new_status": "404",
+      "approved": "2026-11-26",
+      "reason": "기존 Spring Security 는 anyRequest().authenticated() 로 라우팅 전에 가로채 403+빈 본문을 주었다. NestJS 는 Guard 가 라우트 단위라 미정의 경로는 404. 실제 인증 필요 엔드포인트가 0건이므로 클라이언트 영향 없음."
+    }
+  }
+}
