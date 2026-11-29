@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
     <application
@@ -20,6 +21,8 @@
       <meta-data
         android:name="com.google.android.geo.API_KEY"
         android:value="${GOOGLE_MAPS_API_KEY}" />
+      <!-- ARCore 는 선택 사항(미지원 기기에서도 앱 설치·실행 가능) -->
+      <meta-data android:name="com.google.ar.core" android:value="optional" />
       <activity
         android:name=".MainActivity"
         android:label="@string/app_name"

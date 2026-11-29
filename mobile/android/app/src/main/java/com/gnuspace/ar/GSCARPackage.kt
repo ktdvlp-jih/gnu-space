@@ -10,5 +10,5 @@ class GSCARPackage : ReactPackage {
         listOf(GSCARModule(reactContext))
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-        emptyList()
+        listOf(GSCARSessionViewManager())
 }

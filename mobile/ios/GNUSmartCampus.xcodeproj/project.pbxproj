@@ -14,6 +14,8 @@
 		8641830121491BF3DEDDE62B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		A1B2C3D40E5F600100ABC001 /* GSCARModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40E5F600100ABC002 /* GSCARModule.swift */; };
 		A1B2C3D40E5F600100ABC003 /* GSCARModule.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40E5F600100ABC004 /* GSCARModule.m */; };
+		A1B2C3D40E5F600100ABC005 /* GSCARSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40E5F600100ABC006 /* GSCARSessionView.swift */; };
+		A1B2C3D40E5F600100ABC007 /* GSCARSessionViewManager.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40E5F600100ABC008 /* GSCARSessionViewManager.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +30,8 @@
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = GNUSmartCampus/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		A1B2C3D40E5F600100ABC002 /* GSCARModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GSCARModule.swift; path = GNUSmartCampus/GSCARModule.swift; sourceTree = "<group>"; };
 		A1B2C3D40E5F600100ABC004 /* GSCARModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = GSCARModule.m; path = GNUSmartCampus/GSCARModule.m; sourceTree = "<group>"; };
+		A1B2C3D40E5F600100ABC006 /* GSCARSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GSCARSessionView.swift; path = GNUSmartCampus/GSCARSessionView.swift; sourceTree = "<group>"; };
+		A1B2C3D40E5F600100ABC008 /* GSCARSessionViewManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = GSCARSessionViewManager.m; path = GNUSmartCampus/GSCARSessionViewManager.m; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -50,6 +54,8 @@
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				A1B2C3D40E5F600100ABC002 /* GSCARModule.swift */,
 				A1B2C3D40E5F600100ABC004 /* GSCARModule.m */,
+				A1B2C3D40E5F600100ABC006 /* GSCARSessionView.swift */,
+				A1B2C3D40E5F600100ABC008 /* GSCARSessionViewManager.m */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -263,6 +269,8 @@
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				A1B2C3D40E5F600100ABC001 /* GSCARModule.swift in Sources */,
 				A1B2C3D40E5F600100ABC003 /* GSCARModule.m in Sources */,
+				A1B2C3D40E5F600100ABC005 /* GSCARSessionView.swift in Sources */,
+				A1B2C3D40E5F600100ABC007 /* GSCARSessionViewManager.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
