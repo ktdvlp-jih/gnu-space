@@ -6,11 +6,12 @@ import { SpatialService } from '../spatial/spatial.service';
 import { BuildingsService } from './buildings.service';
 import {
   BuildingDetailDto,
+  ContainingBuildingDto,
   BuildingSummaryDto,
   FloorMapDto,
   NearbyBuildingDto,
 } from './dto/building-response.dto';
-import { NearbyQueryDto, SearchQueryDto } from './dto/query.dto';
+import { ContainingQueryDto, NearbyQueryDto, SearchQueryDto } from './dto/query.dto';
 
 /**
  * 기존 Spring BuildingController 와 동일한 경로를 제공한다.
@@ -55,6 +56,17 @@ export class BuildingsController {
   @ApiOperation({ summary: '주변 건물 (PostGIS, 단위 meter)' })
   nearby(@Query() query: NearbyQueryDto): Promise<NearbyBuildingDto[]> {
     return this.spatialService.findNearby(query.lat, query.lon, query.radius);
+  }
+
+  @Public()
+  @Get('containing')
+  @ApiOperation({
+    summary: '좌표를 외곽에 포함하는 건물 (신규, PostGIS ST_Covers)',
+    description:
+      '현재는 점 주변 20m 근사 외곽이다(footprintSource=approx-buffer-20m). 빈 배열이면 어느 건물 안도 아니다.',
+  })
+  containing(@Query() query: ContainingQueryDto): Promise<ContainingBuildingDto[]> {
+    return this.spatialService.findContaining(query.lat, query.lon);
   }
 
   @Public()

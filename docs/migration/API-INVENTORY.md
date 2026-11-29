@@ -415,3 +415,15 @@ JSON 키 순서는 `Map.of()` 사용으로 **고정되지 않는다**(실제 캡
 | 18 | `id` 가 JSON **number** (문자열 아님) | **compatible** |
 | 19 | 검증 오류 상태코드 (§4 결정 반영) | **approved-deviation** — 400 으로 변경 승인됨 |
 | 20 | FastAPI 4종 무회귀 | not-tested (Phase 6) |
+
+## 신규 엔드포인트(Spring 에 없음, 가산) — `GET /api/v1/buildings/containing`
+
+2026-11-30 추가. 기존 계약에는 영향이 없다.
+
+| 항목 | 내용 |
+|---|---|
+| 요청 | `lat`(-90~90), `lon`(-180~180) — 범위 밖·숫자 아님·누락은 400 |
+| 응답 | 200, 좌표를 외곽(footprint)에 포함하는 건물 배열(`id,name,latitude,longitude,college,distanceMeters,footprintSource`). 없으면 `[]`(404 아님) |
+| 정렬 | 건물 위치점까지 거리 오름차순, 같으면 id |
+| 인증 | 공개(`@Public()`) — `/buildings/**` 와 동일 |
+| 주의 | `footprintSource='approx-buffer-20m'` 이면 점 주변 20m **근사** 외곽이다(실제 도면 아님) |

@@ -18,6 +18,10 @@ const geographyPoint = customType<{ data: string }>({
   dataType: () => 'geography(Point,4326)',
 });
 
+const geographyPolygon = customType<{ data: string }>({
+  dataType: () => 'geography(Polygon,4326)',
+});
+
 const geometryPolygon = customType<{ data: string }>({
   dataType: () => 'geometry(Polygon,4326)',
 });
@@ -46,6 +50,10 @@ export const building = pgTable('building', {
   legacyBuildNum: integer('legacy_build_num').notNull(),
   name: varchar('name', { length: 100 }).notNull(),
   location: geographyPoint('location').notNull(),
+  // 0001: 외곽 폴리곤. 현재는 점 주변 20m 버퍼 근사값(footprint_source='approx-buffer-20m').
+  // 트리거(building_default_footprint)가 채우므로 INSERT 시 지정하지 않아도 된다.
+  footprint: geographyPolygon('footprint'),
+  footprintSource: varchar('footprint_source', { length: 30 }),
   college: varchar('college', { length: 50 }),
   wifi: boolean('wifi').notNull().default(false),
   imageUrl: text('image_url'),

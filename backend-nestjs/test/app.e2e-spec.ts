@@ -295,6 +295,76 @@ describe('App (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/buildings/containing — 건물 외곽 포함 판정 (0001, 신규)', () => {
+    /** 위도 1도 ≈ 111,320m. 북쪽으로 meters 만큼 이동한 위도 */
+    const northOf = (lat: number, meters: number): number => lat + meters / 111320;
+
+    async function buildingPoint(legacyNum: number): Promise<{ id: number; lat: number; lon: number }> {
+      const id = await idOf(legacyNum);
+      const res = await request(app.getHttpServer()).get(`/api/v1/buildings/${id}`).expect(200);
+      return { id, lat: res.body.latitude, lon: res.body.longitude };
+    }
+
+    it('건물 위치점은 자기 외곽에 포함되고 근사 외곽임을 알린다', async () => {
+      const b = await buildingPoint(30);
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/containing?lat=${b.lat}&lon=${b.lon}`)
+        .expect(200);
+
+      const self = res.body.find((x: { id: number }) => x.id === b.id);
+      expect(self).toBeDefined();
+      expect(self.footprintSource).toBe('approx-buffer-20m');
+      expect(self.distanceMeters).toBeLessThan(1);
+    });
+
+    it('외곽 안쪽(북쪽 15m)은 포함, 바깥쪽(북쪽 40m)은 이 건물에 포함되지 않는다', async () => {
+      const b = await buildingPoint(30);
+      const inside = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/containing?lat=${northOf(b.lat, 15)}&lon=${b.lon}`)
+        .expect(200);
+      const outside = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/containing?lat=${northOf(b.lat, 40)}&lon=${b.lon}`)
+        .expect(200);
+
+      expect(inside.body.some((x: { id: number }) => x.id === b.id)).toBe(true);
+      expect(outside.body.some((x: { id: number }) => x.id === b.id)).toBe(false);
+    });
+
+    it('어느 건물 안도 아니면 빈 배열이다(404 가 아니다)', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/containing?lat=0&lon=0')
+        .expect(200);
+      expect(res.body).toEqual([]);
+    });
+
+    it('결과는 위치점 거리순이고 같은 건물이 중복되지 않는다', async () => {
+      const b = await buildingPoint(30);
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/containing?lat=${b.lat}&lon=${b.lon}`)
+        .expect(200);
+      const d = res.body.map((x: { distanceMeters: number }) => x.distanceMeters);
+      expect(d).toEqual([...d].sort((x: number, y: number) => x - y));
+      const ids = res.body.map((x: { id: number }) => x.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    it.each([
+      ['위도 범위 초과', 'lat=91&lon=128'],
+      ['경도 범위 초과', 'lat=35&lon=181'],
+      ['숫자가 아님', 'lat=abc&lon=128'],
+      ['경도 누락', 'lat=35'],
+    ])('잘못된 입력(%s)은 400 이다', async (_name, qs) => {
+      await request(app.getHttpServer()).get(`/api/v1/buildings/containing?${qs}`).expect(400);
+    });
+
+    it('/:id 라우트에 가로채이지 않는다(정적 경로 우선)', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/buildings/containing?lat=0&lon=0')
+        .expect(200);
+      expect(Array.isArray(res.body)).toBe(true);
+    });
+  });
+
   describe('전역 인증 Guard — 기본 차단 태세', () => {
     it('정의되지 않은 경로는 404 다 (기존 Spring 은 403 — 문서화된 허용 차이)', async () => {
       const res = await request(app.getHttpServer()).get('/api/v1/secret').expect(404);

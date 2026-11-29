@@ -277,3 +277,16 @@ rank | version | description     | type | success | installed_on
 | `campus.bounds` | NULL, 미사용 | |
 
 이 항목들은 **API 계약 전환과 무관**하다. 전환 중 데이터를 수정하지 않는다.
+
+## 0001_building_footprint (2026-11-30, 가산 마이그레이션)
+
+| 항목 | 내용 |
+|---|---|
+| 컬럼 | `building.footprint geography(Polygon,4326)` NULL 허용, `building.footprint_source varchar(30)` NULL 허용 |
+| 인덱스 | `idx_building_footprint` GIST(footprint) |
+| 트리거 | `trg_building_default_footprint` (BEFORE INSERT OR UPDATE OF location) — footprint 가 NULL 이면 `ST_Buffer(location, 20)` 근사값으로 채우고 source=`approx-buffer-20m`. 위치가 바뀌면 근사 외곽만 재계산(다른 source 의 실제 도면은 보존) |
+| 백필 | footprint IS NULL 인 기존 행만 채움 |
+| 재실행 | 안전(IF NOT EXISTS / OR REPLACE / 조건부 UPDATE) — 직접 2회 실행으로 확인 |
+| Spring 호환 | `ddl-auto: validate` 는 엔티티 매핑 컬럼만 검사하므로 추가 컬럼은 무해 **[확인: 설정]**. Flyway 이력 변경 없음 |
+| 검증 | 일회용 DB 에서 백필·트리거 INSERT·위치 UPDATE 추종·survey 보존·NULL 0건 확인 **[확인]**. **개발/운영 DB 에는 적용하지 않았다**(DB 쓰기는 사전 승인 사항) |
+| 계획 | `ST_Covers` 가 `idx_building_footprint` 의 Index Scan 을 쓴다(4행 DB 의 EXPLAIN **[확인]**, 58행 규모의 성능 측정은 **[미실행]**) |

@@ -37,6 +37,14 @@ export class NearbyBuildingDto {
   @ApiProperty() distanceMeters!: number;
 }
 
+/**
+ * 신규(0001): 좌표를 외곽(footprint)에 포함하는 건물. NearbyBuildingDto 와 같은 필드 + 외곽 출처.
+ * footprintSource 가 'approx-buffer-20m' 이면 점 주변 20m 근사 외곽이다(실제 도면이 아님).
+ */
+export class ContainingBuildingDto extends NearbyBuildingDto {
+  @ApiProperty({ nullable: true }) footprintSource!: string | null;
+}
+
 /** 기존 Spring FloorMapResponse */
 export class FloorMapDto {
   @ApiProperty() id!: number;

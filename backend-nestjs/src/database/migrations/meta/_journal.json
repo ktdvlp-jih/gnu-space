@@ -8,6 +8,13 @@
       "when": 1789176011000,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1789262411000,
+      "tag": "0001_building_footprint",
+      "breakpoints": true
     }
   ]
 }
