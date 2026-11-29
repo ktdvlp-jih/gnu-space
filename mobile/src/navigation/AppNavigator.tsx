@@ -1,10 +1,9 @@
 import React from 'react';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {MapScreen} from '../screens/MapScreen';
+import {ExploreScreen} from '../screens/ExploreScreen';
 import {SearchScreen} from '../screens/SearchScreen';
 import {AISearchScreen} from '../screens/AISearchScreen';
-import {ARScreen} from '../screens/ARScreen';
 import {BuildingDetailScreen} from '../screens/BuildingDetailScreen';
 import {FloorMapScreen} from '../screens/FloorMapScreen';
 import type {MainTabParamList, RootStackParamList} from './types';
@@ -15,10 +14,9 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 function MainTabs() {
   return (
     <Tab.Navigator screenOptions={{headerShown: true}}>
-      <Tab.Screen name="Map" component={MapScreen} options={{title: '캠퍼스 지도'}} />
+      <Tab.Screen name="Explore" component={ExploreScreen} options={{title: '탐색'}} />
       <Tab.Screen name="Search" component={SearchScreen} options={{title: '건물 검색'}} />
       <Tab.Screen name="AI" component={AISearchScreen} options={{title: 'AI 검색'}} />
-      <Tab.Screen name="AR" component={ARScreen} options={{title: 'AR'}} />
     </Tab.Navigator>
   );
 }

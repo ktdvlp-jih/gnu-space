@@ -24,7 +24,7 @@ const GNU_CAMPUS = {
 };
 
 type Nav = CompositeNavigationProp<
-  BottomTabNavigationProp<MainTabParamList, 'Map'>,
+  BottomTabNavigationProp<MainTabParamList, 'Explore'>,
   NativeStackNavigationProp<RootStackParamList>
 >;
 

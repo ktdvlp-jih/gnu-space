@@ -5,8 +5,7 @@ export type RootStackParamList = {
 };
 
 export type MainTabParamList = {
-  Map: undefined;
+  Explore: undefined;
   Search: undefined;
   AI: undefined;
-  AR: undefined;
 };
