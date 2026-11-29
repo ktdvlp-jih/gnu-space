@@ -39,7 +39,7 @@ class FakeXhr {
 }
 
 beforeEach(() => {
-  (global as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = FakeXhr;
+  (globalThis as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = FakeXhr;
 });
 
 function handlers() {
