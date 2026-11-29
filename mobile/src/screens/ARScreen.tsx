@@ -18,21 +18,12 @@ import {NATIVE_AR_ENABLED} from '../config/features';
 import {useNearbyBuildings} from '../hooks/useBuildings';
 import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
-import {bearingDegrees, calcOverlayPosition, useSensors} from '../hooks/useSensors';
+import {useSensors} from '../hooks/useSensors';
+import {ArOverlay} from '../components/ArOverlay';
+import {computeOverlays} from '../lib/arOverlay';
 import {createHeadingCalibrator} from '../lib/arHeading';
 import {AR_INITIAL, arReducer, RELEASE_DELAY_MS} from '../lib/arSession';
 import {ArPoseEvent, GSCARSessionView} from '../native/GSCARSessionView';
-
-const COLLEGE_COLORS: Record<string, string> = {
-  본부: '#2196F3',
-  약학대학: '#9C27B0',
-  자연과학대학: '#4CAF50',
-  인문대학: '#FF9800',
-  법과대학: '#795548',
-  경영대학: '#E91E63',
-  사회과학대학: '#00BCD4',
-  기숙사: '#607D8B',
-};
 
 export function ARScreen() {
   // 포커스 + foreground 일 때만 카메라·GPS·센서를 켠다 (탭은 비활성 시에도 마운트 유지됨)
@@ -105,19 +96,10 @@ export function ARScreen() {
       : calibrator.toAbsolute(nativePose.azimuth, compass.azimuth) ?? compass.azimuth;
   }
 
-  const overlays = useMemo(() => {
-    if (!location || !nearby) return [];
-    return nearby.map(b => {
-      const bearing = bearingDegrees(
-        location.latitude,
-        location.longitude,
-        b.latitude,
-        b.longitude,
-      );
-      const x = calcOverlayPosition(azimuth, bearing, screenWidth);
-      return {...b, x, color: COLLEGE_COLORS[b.college ?? ''] ?? '#4CAF50'};
-    });
-  }, [location, nearby, azimuth, screenWidth]);
+  const overlays = useMemo(
+    () => computeOverlays(location, nearby, azimuth, screenWidth),
+    [location, nearby, azimuth, screenWidth],
+  );
 
   if (ar.phase === 'resolving' || ar.phase === 'releasing') {
     return (
@@ -162,24 +144,7 @@ export function ARScreen() {
       ) : (
         <Camera style={StyleSheet.absoluteFill} device={device!} isActive={active} />
       )}
-      {isLoading ? (
-        <ActivityIndicator style={styles.loader} color="#fff" />
-      ) : (
-        overlays.map(b => (
-          <View
-            key={b.id}
-            style={[
-              styles.marker,
-              {
-                left: Math.max(8, Math.min(screenWidth - 120, b.x - 60)),
-                backgroundColor: b.color + 'B3',
-              },
-            ]}>
-            <Text style={styles.markerText}>{b.name}</Text>
-            <Text style={styles.distance}>{Math.round(b.distanceMeters)}m</Text>
-          </View>
-        ))
-      )}
+      <ArOverlay markers={overlays} loading={isLoading} />
       <View style={styles.statusBar}>
         <Text style={styles.statusText}>
           {ar.phase === 'native'
@@ -200,17 +165,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  loader: {position: 'absolute', top: '50%'},
-  marker: {
-    position: 'absolute',
-    top: '40%',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    minWidth: 80,
-  },
-  markerText: {color: '#fff', fontWeight: '700', fontSize: 13},
-  distance: {color: '#fff', fontSize: 11, marginTop: 2},
   statusBar: {
     position: 'absolute',
     bottom: 24,

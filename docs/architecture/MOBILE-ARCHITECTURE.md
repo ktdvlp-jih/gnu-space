@@ -4,14 +4,15 @@
 
 | 영역 | 사용 | 비고 |
 |---|---|---|
-| 내비게이션 | React Navigation 7 (bottom-tabs + native-stack) | 탭: 캠퍼스 지도 / 건물 검색 / AI 검색 / AR |
+| 내비게이션 | React Navigation 7 (bottom-tabs + native-stack) | 탭: 탐색(토글: 위치 기반 / AR 현장 / AR 가상) / 건물 검색 / AI 검색 |
 | 서버 상태 | TanStack Query 5 | 건물·층별 지도·주변 건물 |
 | 클라이언트 상태 | Zustand 5 | 인증 토큰 등 |
 | REST | Axios (`src/api/client.ts`) | `API_BASE_URL`(.env) 하나만 사용. 기본 `http://127.0.0.1:8080`(Android 에뮬 `10.0.2.2`). **AI 도 같은 서버** — `AI_BASE_URL` 은 제거됨 |
 | AI 스트림 | XHR + SSE 파서 | [STREAMING-ARCHITECTURE](STREAMING-ARCHITECTURE.md) |
 | 스타일 | StyleSheet(기존) + **Uniwind**(Tailwind 4, 무료 기능) | 점진 전환. 현재 `BuildingListItem` 만 전환. `global.css` 는 `App.tsx` 에서 import |
 | 지도 | react-native-maps | Android 는 Google Maps 키 필요(`GOOGLE_MAPS_API_KEY`), iOS 는 Apple Maps |
-| 카메라 | Vision Camera 5 | [CAMERA-AR-LIFECYCLE](CAMERA-AR-LIFECYCLE.md) |
+| 카메라 / AR | Vision Camera 5, 네이티브 AR 세션(ARKit/ARCore) | [CAMERA-AR-LIFECYCLE](CAMERA-AR-LIFECYCLE.md) |
+| 가상 현장 | react-native-webview 14 + 네이버 거리뷰(키 설정 시) | [VIRTUAL-SITE](VIRTUAL-SITE.md) |
 
 ## 화면 → API
 

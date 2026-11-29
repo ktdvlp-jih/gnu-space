@@ -9,10 +9,11 @@ interface Props {
 
 const OPTIONS: {mode: ExploreMode; label: string}[] = [
   {mode: 'map', label: '위치 기반'},
-  {mode: 'ar', label: 'AR'},
+  {mode: 'ar', label: 'AR 현장'},
+  {mode: 'ar-virtual', label: 'AR 가상'},
 ];
 
-/** 위치 기반(지도) ↔ AR 전환 토글 */
+/** 위치 기반(지도) ↔ AR 현장(카메라) ↔ AR 가상(원격 체험) 전환 토글 */
 export function ModeToggle({mode, onChange}: Props) {
   return (
     <View style={styles.wrap} accessibilityRole="tablist">

@@ -1,9 +1,9 @@
 import {create} from 'zustand';
 
-export type ExploreMode = 'map' | 'ar';
+export type ExploreMode = 'map' | 'ar' | 'ar-virtual';
 
 interface AppState {
-  /** 탐색 화면의 모드: 위치 기반(지도) / AR. 한 번에 하나만 마운트된다. */
+  /** 탐색 화면의 모드: 위치 기반(지도) / AR(현장) / AR(가상 현장). 한 번에 하나만 마운트된다. */
   exploreMode: ExploreMode;
   setExploreMode: (mode: ExploreMode) => void;
   authToken: string | null;

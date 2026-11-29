@@ -21,6 +21,12 @@ jest.mock('react-native-vision-camera', () => {
   };
 });
 
+jest.mock('react-native-webview', () => {
+  const React = require('react');
+  const {View} = require('react-native');
+  return {WebView: props => React.createElement(View, props)};
+});
+
 jest.mock('@react-native-community/geolocation', () => ({
   getCurrentPosition: jest.fn(),
   watchPosition: jest.fn(() => 1),
