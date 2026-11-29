@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,23 +10,27 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useRagSearch} from '../hooks/useRagSearch';
+import {useRagStream} from '../hooks/useRagStream';
 
 export function AISearchScreen() {
   const [question, setQuestion] = useState('');
   const [history, setHistory] = useState<{q: string; a: string}[]>([]);
-  const rag = useRagSearch();
+  const {state, ask} = useRagStream();
+  const streaming = state.status === 'streaming';
 
   const onAsk = () => {
     const q = question.trim();
-    if (!q) return;
-    rag.mutate(q, {
-      onSuccess: data => {
-        setHistory(prev => [{q, a: data.answer}, ...prev]);
-        setQuestion('');
-      },
-    });
+    if (!q || streaming) return;
+    ask(q);
+    setQuestion('');
   };
+
+  // 스트림이 정상 완료되면 완성된 답변을 기록으로 옮긴다.
+  useEffect(() => {
+    if (state.status === 'done' && state.answer) {
+      setHistory(prev => [{q: state.question, a: state.answer}, ...prev]);
+    }
+  }, [state.status, state.answer, state.question]);
 
   return (
     <KeyboardAvoidingView
@@ -43,8 +47,8 @@ export function AISearchScreen() {
           placeholder="질문을 입력하세요"
           onSubmitEditing={onAsk}
         />
-        <TouchableOpacity style={styles.button} onPress={onAsk} disabled={rag.isPending}>
-          {rag.isPending ? (
+        <TouchableOpacity style={styles.button} onPress={onAsk} disabled={streaming}>
+          {streaming ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
             <Text style={styles.buttonText}>질문</Text>
@@ -52,10 +56,19 @@ export function AISearchScreen() {
         </TouchableOpacity>
       </View>
 
-      {rag.isError ? (
+      {state.status === 'error' ? (
         <Text style={styles.error}>
-          AI 서비스 연결 실패 — API 서버와 AI 서비스 상태를 확인하세요
+          AI 응답 실패 — {state.error ?? 'API 서버와 AI 서비스 상태를 확인하세요'}
         </Text>
+      ) : null}
+
+      {streaming || state.status === 'error' ? (
+        <View style={styles.card}>
+          <Text style={styles.question}>Q. {state.question}</Text>
+          <Text style={styles.answer}>
+            {state.answer || (streaming ? '답변을 생성하는 중…' : '')}
+          </Text>
+        </View>
       ) : null}
 
       <FlatList
