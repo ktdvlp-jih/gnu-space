@@ -79,4 +79,4 @@ cd backend-nestjs && node -e "console.log(require('bcryptjs').hashSync(process.a
 - **로그인 속도 제한은 IP 기준이다.** 대형 NAT(캠퍼스 공용 IP) 뒤의 정상 사용자가 서로 영향을 줄 수 있다. 모바일 로그인은 드물어 현재는 허용 가능하나, 문제가 되면 계정(username) 기준 제한을 앱 레벨에 추가해야 한다.
 - **`/ai/` 직접 호출 구조가 남아 있다.** 모바일이 FastAPI를 직접 호출하므로(결정 ①, 분리 유지) 읽기 경로(`/search/rag`, `/vision/building`)는 인증이 없다. 속도 제한은 비용 방어일 뿐 인증이 아니다.
 - **개발 모드(비운영)에서는 `mobile/mobile123`이 통한다.** 개발 편의를 위한 의도된 동작이며 운영에서만 차단한다.
-- 이미 커밋된 이력에는 과거 파일(`.specstory` 대화 기록, `.idea`)이 남아 있다. `origin/main`에 이미 올라간 이력이라 제거하려면 force push가 필요하다(별도 승인 사항).
+- `.specstory` 대화 기록은 2026-11-29 이력에서 제거했다(force push). `.idea` 는 과거 이력에 남아 있다.

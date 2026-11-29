@@ -660,6 +660,6 @@ postgres 는 공식 이미지가 `chown`/`gosu` 를 쓰므로 `cap_drop` 을 적
 
 **`Deploy (self-hosted)` 는 실행되지 않는다** — self-hosted 러너가 0개이고 `DEPLOY_*` 시크릿이 미설정이다. 러너 연결 전 큐에 쌓인 실행 1건을 취소했다.
 
-### `.specstory` 이력 — 미해결 (승인 필요)
+### `.specstory` 이력 — 해결 (2026-11-29, 사용자 승인 후 force push)
 
-원격 `origin/main` 의 이력(`d29ec13` 등 초기 4개 커밋)에 `.specstory` 대화 기록 6개가 **이미 포함**돼 있다. 로컬 이력만 고쳐서는 지워지지 않고, 지우려면 `main` 을 **force push** 해 공유 이력을 덮어써야 한다. 현재 추적은 해제했고(최신 트리에는 없음) 이력만 남아 있다. force push 는 별도 명시 승인이 필요해 하지 않았다.
+`git filter-repo --invert-paths --path .specstory` 로 전체 이력에서 제거하고 `origin/main` 을 force push 했다(`245d8b6` → `ff41b9c`). 확인: `git log origin/main -- .specstory` 0건, 최신 트리는 재작성 전과 동일. 모든 커밋 SHA 가 바뀌었으므로 다른 클론은 재클론이 필요하다. `.idea` 는 이력에 남아 있다(요청 범위 밖).
