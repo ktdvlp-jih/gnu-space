@@ -2,6 +2,7 @@ import {useQuery} from '@tanstack/react-query';
 import {
   fetchBuilding,
   fetchBuildings,
+  fetchContainingBuildings,
   fetchFloorMaps,
   fetchNearbyBuildings,
   searchBuildings,
@@ -36,6 +37,26 @@ export function useNearbyBuildings(
     queryKey: ['buildings', 'nearby', lat, lon, radius],
     queryFn: () => fetchNearbyBuildings(lat!, lon!, radius),
     enabled: lat != null && lon != null,
+  });
+}
+
+/**
+ * 좌표를 외곽에 포함하는 건물. 좌표를 소수 4자리(약 11m)로 반올림해 질의 키를 안정시킨다
+ * (GPS 가 계속 흔들려도 요청이 폭주하지 않게). 서버가 구버전이라 엔드포인트가 없으면
+ * 조용히 실패하고 값이 없는 것으로 취급한다(UI 는 표시만 생략).
+ */
+export function useContainingBuilding(
+  lat: number | undefined,
+  lon: number | undefined,
+) {
+  const rLat = lat == null ? undefined : Math.round(lat * 1e4) / 1e4;
+  const rLon = lon == null ? undefined : Math.round(lon * 1e4) / 1e4;
+  return useQuery({
+    queryKey: ['buildings', 'containing', rLat, rLon],
+    queryFn: () => fetchContainingBuildings(rLat!, rLon!),
+    enabled: rLat != null && rLon != null,
+    retry: false,
+    staleTime: 10000,
   });
 }
 

@@ -12,6 +12,19 @@ const COLLEGE_COLORS: Record<string, string> = {
   기숙사: '#607D8B',
 };
 
+/** 상태바용 문구: 좌표가 속한 건물(근사 외곽). 없으면 null */
+export function containingLabel(
+  containing: {name: string; footprintSource: string | null}[] | undefined,
+): string | null {
+  const first = containing?.[0];
+  if (!first) {
+    return null;
+  }
+  return first.footprintSource === 'approx-buffer-20m'
+    ? `${first.name} 부근`
+    : `${first.name} 내부`;
+}
+
 export interface OverlayMarker extends NearbyBuilding {
   /** 화면 가로 중심 좌표(px) */
   x: number;

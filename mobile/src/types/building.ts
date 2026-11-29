@@ -31,6 +31,12 @@ export interface NearbyBuilding {
   distanceMeters: number;
 }
 
+/** GET /api/v1/buildings/containing — 좌표를 외곽에 포함하는 건물 */
+export interface ContainingBuilding extends NearbyBuilding {
+  /** 'approx-buffer-20m' 이면 점 주변 20m 근사 외곽(실제 도면 아님) */
+  footprintSource: string | null;
+}
+
 export interface FloorMap {
   id: number;
   floor: number;

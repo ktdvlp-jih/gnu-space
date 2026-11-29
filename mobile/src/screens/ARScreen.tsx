@@ -15,12 +15,12 @@ import {
   useCameraPermission,
 } from 'react-native-vision-camera';
 import {NATIVE_AR_ENABLED} from '../config/features';
-import {useNearbyBuildings} from '../hooks/useBuildings';
+import {useContainingBuilding, useNearbyBuildings} from '../hooks/useBuildings';
 import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
 import {useSensors} from '../hooks/useSensors';
 import {ArOverlay} from '../components/ArOverlay';
-import {computeOverlays} from '../lib/arOverlay';
+import {computeOverlays, containingLabel} from '../lib/arOverlay';
 import {createHeadingCalibrator} from '../lib/arHeading';
 import {AR_INITIAL, arReducer, RELEASE_DELAY_MS} from '../lib/arSession';
 import {ArPoseEvent, GSCARSessionView} from '../native/GSCARSessionView';
@@ -38,6 +38,8 @@ export function ARScreen() {
     location?.longitude,
     300,
   );
+  const {data: containing} = useContainingBuilding(location?.latitude, location?.longitude);
+  const inside = containingLabel(containing);
   const cameraMode = ar.phase === 'camera';
   const [nativePose, setNativePose] = useState<ArPoseEvent | null>(null);
   // 카메라 모드, 또는 네이티브 포즈가 상대 yaw(ARCore)라 나침반 보정이 필요할 때 센서를 켠다
@@ -150,7 +152,7 @@ export function ARScreen() {
           {ar.phase === 'native'
             ? `AR 세션(${tracking})`
             : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}{' '}
-          · 방위 {azimuth.toFixed(0)}° · 주변 {overlays.length}
+          {inside ? `· ${inside} ` : ''}· 방위 {azimuth.toFixed(0)}° · 주변 {overlays.length}
         </Text>
       </View>
     </View>

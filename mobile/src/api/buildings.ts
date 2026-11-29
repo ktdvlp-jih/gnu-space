@@ -3,6 +3,7 @@ import type {
   BuildingDetail,
   BuildingSummary,
   FloorMap,
+  ContainingBuilding,
   NearbyBuilding,
 } from '../types/building';
 
@@ -31,6 +32,17 @@ export async function fetchNearbyBuildings(
   const {data} = await apiClient.get<NearbyBuilding[]>('/api/v1/buildings/nearby', {
     params: {lat, lon, radius},
   });
+  return data;
+}
+
+export async function fetchContainingBuildings(
+  lat: number,
+  lon: number,
+): Promise<ContainingBuilding[]> {
+  const {data} = await apiClient.get<ContainingBuilding[]>(
+    '/api/v1/buildings/containing',
+    {params: {lat, lon}},
+  );
   return data;
 }
 

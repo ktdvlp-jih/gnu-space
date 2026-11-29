@@ -11,9 +11,13 @@ import {
 import {ArOverlay} from '../components/ArOverlay';
 import {PanoramaView} from '../components/PanoramaView';
 import {NAVER_PANORAMA_ENABLED} from '../config/naver';
-import {useBuildings, useNearbyBuildings} from '../hooks/useBuildings';
+import {
+  useBuildings,
+  useContainingBuilding,
+  useNearbyBuildings,
+} from '../hooks/useBuildings';
 import {wrap360} from '../lib/arHeading';
-import {computeOverlays} from '../lib/arOverlay';
+import {computeOverlays, containingLabel} from '../lib/arOverlay';
 
 /** 가좌캠퍼스 중심(기본 가상 위치) */
 const CAMPUS_CENTER = {name: '캠퍼스 중심', latitude: 35.1532, longitude: 128.0986};
@@ -33,6 +37,8 @@ export function VirtualARScreen() {
   const [panoNote, setPanoNote] = useState<string | null>(null);
   const {data: buildings} = useBuildings();
   const {data: nearby, isLoading} = useNearbyBuildings(site.latitude, site.longitude, 300);
+  const {data: containing} = useContainingBuilding(site.latitude, site.longitude);
+  const inside = containingLabel(containing);
   const screenWidth = Dimensions.get('window').width;
 
   // 시뮬레이션 배경: 좌우 드래그로 방위각 회전
@@ -109,7 +115,7 @@ export function VirtualARScreen() {
         <ArOverlay markers={markers} loading={isLoading} />
         <View style={styles.statusBar} pointerEvents="none">
           <Text style={styles.statusText}>
-            가상 위치: {site.name} · 방위 {azimuth.toFixed(0)}° · 주변 {markers.length}
+            가상 위치: {site.name}{inside ? ` (${inside})` : ''} · 방위 {azimuth.toFixed(0)}° · 주변 {markers.length}
             {pano === 'off' ? ' · 시뮬레이션(좌우로 드래그)' : ' · 거리뷰'}
           </Text>
           {panoNote ? <Text style={styles.note}>{panoNote}</Text> : null}

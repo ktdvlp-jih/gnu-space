@@ -6,7 +6,7 @@ import {
   panToAzimuth,
   parsePanoramaMessage,
 } from '../src/lib/panorama';
-import {computeOverlays} from '../src/lib/arOverlay';
+import {computeOverlays, containingLabel} from '../src/lib/arOverlay';
 
 describe('panorama 메시지', () => {
   it('유효한 메시지를 해석한다', () => {
@@ -87,5 +87,14 @@ describe('computeOverlays', () => {
   it('멀리 떨어진 마커는 같은 줄을 쓴다', () => {
     const m = computeOverlays(pos, nearby, 0, 400);
     expect(m.every(x => x.row === 0)).toBe(true);
+  });
+});
+
+describe('containingLabel', () => {
+  it('없으면 null, 근사 외곽이면 "부근", 실제 도면이면 "내부"', () => {
+    expect(containingLabel(undefined)).toBeNull();
+    expect(containingLabel([])).toBeNull();
+    expect(containingLabel([{name: '도서관', footprintSource: 'approx-buffer-20m'}])).toBe('도서관 부근');
+    expect(containingLabel([{name: '도서관', footprintSource: 'survey'}])).toBe('도서관 내부');
   });
 });
