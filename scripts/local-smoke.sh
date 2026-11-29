@@ -2,7 +2,7 @@
 # GNU-SPACE 로컬 스모크 (P0~P5 API 계층)
 set -euo pipefail
 
-API="${API_BASE:-http://127.0.0.1:8081}"
+API="${API_BASE:-http://127.0.0.1:8080}"
 AI="${AI_BASE:-http://127.0.0.1:8003}"
 fail=0
 

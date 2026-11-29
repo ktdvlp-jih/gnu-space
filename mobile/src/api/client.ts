@@ -9,7 +9,7 @@ import {
 const defaultHost = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
 
 export const API_BASE_URL =
-  ENV_API && ENV_API.length > 0 ? ENV_API : `http://${defaultHost}:8081`;
+  ENV_API && ENV_API.length > 0 ? ENV_API : `http://${defaultHost}:8080`;
 
 export const AI_BASE_URL =
   ENV_AI && ENV_AI.length > 0 ? ENV_AI : `http://${defaultHost}:8003`;

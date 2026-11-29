@@ -53,7 +53,7 @@ export function MapScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>건물 목록을 불러오지 못했습니다.</Text>
-        <Text style={styles.hint}>API_BASE_URL / Backend(:8081) 확인</Text>
+        <Text style={styles.hint}>API_BASE_URL / Backend(:8080) 확인</Text>
         <TouchableOpacity style={styles.retry} onPress={() => refetch()}>
           <Text style={styles.retryText}>다시 시도</Text>
         </TouchableOpacity>
