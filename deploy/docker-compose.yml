@@ -38,6 +38,11 @@ services:
       context: ..
       dockerfile: backend-nestjs/Dockerfile
     container_name: gnuspace-backend
+    # 보안 기준(docs/development/SECURITY.md): 권한 상승 금지, 불필요한 리눅스 capability 제거
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
     depends_on:
       postgres:
@@ -71,6 +76,11 @@ services:
       context: ..
       dockerfile: ai-service/Dockerfile
     container_name: gnuspace-ai
+    # 보안 기준(docs/development/SECURITY.md): 권한 상승 금지, 불필요한 리눅스 capability 제거
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
     depends_on:
       postgres:
