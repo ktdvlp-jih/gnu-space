@@ -12,6 +12,7 @@ import {
   useCameraPermission,
 } from 'react-native-vision-camera';
 import {useNearbyBuildings} from '../hooks/useBuildings';
+import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
 import {bearingDegrees, calcOverlayPosition, useSensors} from '../hooks/useSensors';
 
@@ -27,15 +28,17 @@ const COLLEGE_COLORS: Record<string, string> = {
 };
 
 export function ARScreen() {
+  // 포커스 + foreground 일 때만 카메라·GPS·센서를 켠다 (탭은 비활성 시에도 마운트 유지됨)
+  const active = useSessionActive();
   const device = useCameraDevice('back');
   const {hasPermission, requestPermission} = useCameraPermission();
-  const {location} = useUserLocation(true);
+  const {location} = useUserLocation(true, active);
   const {data: nearby, isLoading} = useNearbyBuildings(
     location?.latitude,
     location?.longitude,
     300,
   );
-  const {sensor, arSupported} = useSensors(true);
+  const {sensor, arSupported} = useSensors(active);
   const screenWidth = Dimensions.get('window').width;
 
   useEffect(() => {
@@ -76,7 +79,7 @@ export function ARScreen() {
 
   return (
     <View style={styles.container}>
-      <Camera style={StyleSheet.absoluteFill} device={device} isActive />
+      <Camera style={StyleSheet.absoluteFill} device={device} isActive={active} />
       {isLoading ? (
         <ActivityIndicator style={styles.loader} color="#fff" />
       ) : (

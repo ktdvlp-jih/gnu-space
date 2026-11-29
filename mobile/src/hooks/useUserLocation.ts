@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import Geolocation from '@react-native-community/geolocation';
 
-export function useUserLocation(watch = false) {
+export function useUserLocation(watch = false, enabled = true) {
   const [location, setLocation] = useState<{
     latitude: number;
     longitude: number;
@@ -9,6 +9,9 @@ export function useUserLocation(watch = false) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      return; // 세션 비활성(백그라운드·다른 탭) — 위치 요청·watch 를 시작하지 않는다
+    }
     if (watch) {
       const watchId = Geolocation.watchPosition(
         pos => {
@@ -33,7 +36,7 @@ export function useUserLocation(watch = false) {
       err => setError(err.message),
       {enableHighAccuracy: true},
     );
-  }, [watch]);
+  }, [watch, enabled]);
 
   return {location, error};
 }
