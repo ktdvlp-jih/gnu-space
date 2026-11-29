@@ -43,7 +43,7 @@ docker compose --env-file .env up -d --build
 운영에서는 호스트 nginx 뒤:
 
 - `https://api.<도메인>/api/v1/buildings`
-- `https://api.<도메인>/ai/health`
+- `https://api.<도메인>/api/v1/ai/search/rag` (POST — NestJS 가 내부 FastAPI 를 호출. `/ai/` 는 더 이상 공개되지 않음)
 
 데이터 적재:
 

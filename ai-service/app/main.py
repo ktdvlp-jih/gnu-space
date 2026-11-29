@@ -1,8 +1,8 @@
+import logging
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 
 from app.ai_client import create_embedding, rag_answer, vision_building_hint
 from app.config import settings
@@ -15,6 +15,7 @@ from app.schemas import (
     VisionBuildingResponse,
 )
 
+logger = logging.getLogger("uvicorn.error")  # uvicorn 기본 설정에서 INFO 가 출력되는 로거
 pool = None
 
 
@@ -54,12 +55,18 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="GNU-SPACE AI", version="0.1.0", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS 를 두지 않는다. 이 서비스는 NestJS 가 서버 간 호출로만 사용하며(Phase 8),
+# 브라우저·모바일이 직접 호출하지 않는다. 이전에는 allow_origins=["*"] 였다.
+
+
+@app.middleware("http")
+async def log_request_id(request: Request, call_next):
+    """NestJS 가 전달한 X-Request-Id 를 응답에 되돌리고 로그에 남겨 호출을 추적한다."""
+    request_id = (request.headers.get("x-request-id") or "-")[:64]
+    response = await call_next(request)
+    response.headers["X-Request-Id"] = request_id
+    logger.info("%s %s -> %s requestId=%s", request.method, request.url.path, response.status_code, request_id)
+    return response
 
 
 @app.get("/health")

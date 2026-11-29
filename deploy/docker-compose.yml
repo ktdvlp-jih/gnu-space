@@ -58,6 +58,9 @@ services:
       # `$` 를 포함하므로 .env 에서 반드시 작은따옴표로 감싼다: AUTH_MOBILE_PASSWORD_HASH='$2b$10$...'
       AUTH_MOBILE_PASSWORD_HASH: ${AUTH_MOBILE_PASSWORD_HASH:?set AUTH_MOBILE_PASSWORD_HASH in .env}
       SERVER_PORT: 8080
+      # Phase 8: 모바일은 FastAPI 를 직접 호출하지 않는다. 백엔드가 내부 네트워크로 호출한다.
+      AI_SERVICE_URL: http://ai-service:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-}
     ports:
       - "127.0.0.1:${API_PORT:-9680}:8080"
     networks:
