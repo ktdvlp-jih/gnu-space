@@ -20,15 +20,24 @@ except ImportError:
     AsyncOpenAI = None  # type: ignore
 
 
-async def embed(text: str, client: AsyncOpenAI | None, model: str) -> list[float]:
-    if client is None:
-        return [0.0] * 1536
+async def embed(text: str, client: AsyncOpenAI, model: str) -> list[float]:
     resp = await client.embeddings.create(model=model, input=text)
     return resp.data[0].embedding
 
 
 async def main(dsn: str, api_key: str | None) -> None:
-    client = AsyncOpenAI(api_key=api_key) if api_key and AsyncOpenAI else None
+    # 키가 없으면 영벡터가 저장되어 RAG 검색이 오염된다. 아래 DELETE 로 기존 seed 행을
+    # 지운 뒤에 실패하는 일이 없도록, 어떤 DB 변경보다도 먼저 확인한다.
+    if not api_key or AsyncOpenAI is None:
+        print(
+            "ERROR: OPENAI_API_KEY 가 필요합니다 (openai 패키지 포함). "
+            "키 없이 실행하면 영벡터가 저장되어 검색이 오염되므로 중단합니다. "
+            "DB 는 변경하지 않았습니다.",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    client = AsyncOpenAI(api_key=api_key)
     model = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
 
     pool = await asyncpg.create_pool(dsn, min_size=1, max_size=3)

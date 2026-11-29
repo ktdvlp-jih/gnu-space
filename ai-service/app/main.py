@@ -103,6 +103,15 @@ async def embeddings_sync(body: EmbeddingSyncRequest):
     if pool is None:
         raise HTTPException(503, "DB 연결 없음")
 
+    # 쓰기는 개발 모드 폴백을 적용하지 않는다. create_embedding 은 키가 없으면 영벡터를
+    # 돌려주는데, 영벡터는 코사인 거리가 정의되지 않아 DB 에 저장되면 유사도 검색을
+    # 오염시킨다(2026-11-29 실측: campus_document 58건 전부 영벡터였다).
+    # 읽기(/search/rag, /vision/building)의 개발 모드 폴백은 그대로 둔다.
+    if not settings.openai_api_key:
+        raise HTTPException(
+            503, "OPENAI_API_KEY 미설정 — 영벡터 저장을 막기 위해 임베딩 쓰기를 거부합니다"
+        )
+
     embedding = await create_embedding(f"{body.title}\n{body.content}")
     await pool.execute(
         """
