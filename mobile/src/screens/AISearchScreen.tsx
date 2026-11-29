@@ -4,7 +4,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -34,38 +33,38 @@ export function AISearchScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      className="flex-1 p-4 bg-white"
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Text style={styles.title}>AI 캠퍼스 검색</Text>
-      <Text style={styles.hint}>예: 컴퓨터공학과 건물 어디야?</Text>
+      <Text className="text-[20px] font-bold text-[#111]">AI 캠퍼스 검색</Text>
+      <Text className="text-[13px] text-[#888] mt-1 mb-3">예: 컴퓨터공학과 건물 어디야?</Text>
 
-      <View style={styles.inputRow}>
+      <View className="flex-row gap-2 mb-3">
         <TextInput
-          style={styles.input}
+          className="flex-1 border border-[#ccc] rounded-lg px-3 text-[15px]"
           value={question}
           onChangeText={setQuestion}
           placeholder="질문을 입력하세요"
           onSubmitEditing={onAsk}
         />
-        <TouchableOpacity style={styles.button} onPress={onAsk} disabled={streaming}>
+        <TouchableOpacity className="bg-[#0066cc] px-4 rounded-lg justify-center min-w-14 items-center" onPress={onAsk} disabled={streaming}>
           {streaming ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text style={styles.buttonText}>질문</Text>
+            <Text className="text-white font-semibold">질문</Text>
           )}
         </TouchableOpacity>
       </View>
 
       {state.status === 'error' ? (
-        <Text style={styles.error}>
+        <Text className="text-[#c00] mb-2">
           AI 응답 실패 — {state.error ?? 'API 서버와 AI 서비스 상태를 확인하세요'}
         </Text>
       ) : null}
 
       {streaming || state.status === 'error' ? (
-        <View style={styles.card}>
-          <Text style={styles.question}>Q. {state.question}</Text>
-          <Text style={styles.answer}>
+        <View className="bg-[#f5f7fa] p-3 rounded-lg mb-2.5">
+          <Text className="font-semibold text-[#333] mb-1.5">Q. {state.question}</Text>
+          <Text className="text-[#222] leading-5">
             {state.answer || (streaming ? '답변을 생성하는 중…' : '')}
           </Text>
         </View>
@@ -75,49 +74,15 @@ export function AISearchScreen() {
         data={history}
         keyExtractor={(_, i) => String(i)}
         renderItem={({item}) => (
-          <View style={styles.card}>
-            <Text style={styles.question}>Q. {item.q}</Text>
-            <Text style={styles.answer}>{item.a}</Text>
+          <View className="bg-[#f5f7fa] p-3 rounded-lg mb-2.5">
+            <Text className="font-semibold text-[#333] mb-1.5">Q. {item.q}</Text>
+            <Text className="text-[#222] leading-5">{item.a}</Text>
           </View>
         )}
         ListEmptyComponent={
-          <Text style={styles.empty}>질문하면 RAG 기반 답변이 표시됩니다.</Text>
+          <Text className="text-[#999] text-center mt-6">질문하면 RAG 기반 답변이 표시됩니다.</Text>
         }
       />
     </KeyboardAvoidingView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {flex: 1, padding: 16, backgroundColor: '#fff'},
-  title: {fontSize: 20, fontWeight: '700', color: '#111'},
-  hint: {fontSize: 13, color: '#888', marginTop: 4, marginBottom: 12},
-  inputRow: {flexDirection: 'row', gap: 8, marginBottom: 12},
-  input: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 15,
-  },
-  button: {
-    backgroundColor: '#0066cc',
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    justifyContent: 'center',
-    minWidth: 56,
-    alignItems: 'center',
-  },
-  buttonText: {color: '#fff', fontWeight: '600'},
-  error: {color: '#c00', marginBottom: 8},
-  card: {
-    backgroundColor: '#f5f7fa',
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 10,
-  },
-  question: {fontWeight: '600', color: '#333', marginBottom: 6},
-  answer: {color: '#222', lineHeight: 20},
-  empty: {color: '#999', textAlign: 'center', marginTop: 24},
-});

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -33,29 +32,31 @@ export function FloorMapScreen({route}: Props) {
 
   if (isLoading) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center">
         <ActivityIndicator size="large" color="#0066cc" />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>{building?.name ?? '건물'} 내부 지도</Text>
+    <View className="flex-1 p-4 bg-white">
+      <Text className="text-[18px] font-bold mb-3">{building?.name ?? '건물'} 내부 지도</Text>
       {(floors ?? []).length === 0 ? (
-        <Text style={styles.empty}>등록된 층별 지도가 없습니다.</Text>
+        <Text className="text-[#888] mt-2">등록된 층별 지도가 없습니다.</Text>
       ) : (
         <>
           <FlatList
             horizontal
             data={floors}
             keyExtractor={item => String(item.id)}
-            style={styles.floorList}
+            className="max-h-11 mb-3"
             renderItem={({item}) => {
               const selected = active?.id === item.id;
               return (
                 <Text
-                  style={[styles.floorChip, selected && styles.floorChipOn]}
+                  className={`px-3.5 py-2 mr-2 rounded-2xl overflow-hidden font-semibold ${
+                    selected ? 'bg-[#0066cc] text-white' : 'bg-[#e8eef5] text-[#333]'
+                  }`}
                   onPress={() => setSelectedFloor(item.floor)}>
                   {item.floor}층
                 </Text>
@@ -65,13 +66,13 @@ export function FloorMapScreen({route}: Props) {
           {active && isHttpUrl(active.mapPath) ? (
             <Image
               source={{uri: active.mapPath}}
-              style={styles.mapImage}
+              className="flex-1 w-full bg-[#f0f0f0]"
               resizeMode="contain"
             />
           ) : (
-            <View style={styles.floorCard}>
-              <Text style={styles.floorLabel}>{active?.floor}층</Text>
-              <Text style={styles.path}>
+            <View className="p-3.5 bg-[#f5f7fa] rounded-lg">
+              <Text className="text-[16px] font-semibold">{active?.floor}층</Text>
+              <Text className="text-[13px] text-[#666] mt-1">
                 {active?.mapPath ?? '지도 이미지 URL 없음 (레거시 로컬 경로)'}
               </Text>
             </View>
@@ -81,30 +82,3 @@ export function FloorMapScreen({route}: Props) {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {flex: 1, padding: 16, backgroundColor: '#fff'},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  title: {fontSize: 18, fontWeight: '700', marginBottom: 12},
-  empty: {color: '#888', marginTop: 8},
-  floorList: {maxHeight: 44, marginBottom: 12},
-  floorChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    marginRight: 8,
-    borderRadius: 16,
-    backgroundColor: '#e8eef5',
-    overflow: 'hidden',
-    fontWeight: '600',
-    color: '#333',
-  },
-  floorChipOn: {backgroundColor: '#0066cc', color: '#fff'},
-  mapImage: {flex: 1, width: '100%', backgroundColor: '#f0f0f0'},
-  floorCard: {
-    padding: 14,
-    backgroundColor: '#f5f7fa',
-    borderRadius: 8,
-  },
-  floorLabel: {fontSize: 16, fontWeight: '600'},
-  path: {fontSize: 13, color: '#666', marginTop: 4},
-});

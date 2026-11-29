@@ -16,9 +16,9 @@ export function ExploreScreen() {
   const setMode = useAppStore(s => s.setExploreMode);
 
   return (
-    <View style={styles.container}>
+    <View className="flex-1 bg-white">
       <ModeToggle mode={mode} onChange={setMode} />
-      <View style={styles.body}>{mode === 'map' ? (
+      <View className="flex-1">{mode === 'map' ? (
           <MapScreen />
         ) : mode === 'ar' ? (
           <ARScreen />
@@ -28,8 +28,3 @@ export function ExploreScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#fff'},
-  body: {flex: 1},
-});

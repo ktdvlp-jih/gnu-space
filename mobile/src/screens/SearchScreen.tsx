@@ -2,7 +2,6 @@ import React, {useState} from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  StyleSheet,
   TextInput,
   View,
 } from 'react-native';
@@ -27,16 +26,16 @@ export function SearchScreen({navigation}: Props) {
   const isLoading = query.length > 0 ? loadingSearch : loadingAll;
 
   return (
-    <View style={styles.container}>
+    <View className="flex-1 bg-white">
       <TextInput
-        style={styles.input}
+        className="m-3 p-3 border border-[#ccc] rounded-lg text-[16px]"
         placeholder="건물명 검색"
         value={query}
         onChangeText={setQuery}
         autoCapitalize="none"
       />
       {isLoading ? (
-        <ActivityIndicator style={styles.loader} color="#0066cc" />
+        <ActivityIndicator className="mt-6" color="#0066cc" />
       ) : (
         <FlatList
           data={buildings ?? []}
@@ -54,16 +53,3 @@ export function SearchScreen({navigation}: Props) {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#fff'},
-  input: {
-    margin: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 8,
-    fontSize: 16,
-  },
-  loader: {marginTop: 24},
-});

@@ -2,7 +2,6 @@ import React, {useMemo} from 'react';
 import {
   ActivityIndicator,
   Platform,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -43,7 +42,7 @@ export function MapScreen() {
 
   if (isLoading) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center p-6">
         <ActivityIndicator size="large" color="#0066cc" />
       </View>
     );
@@ -51,11 +50,11 @@ export function MapScreen() {
 
   if (isError) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.error}>건물 목록을 불러오지 못했습니다.</Text>
-        <Text style={styles.hint}>API_BASE_URL / Backend(:8080) 확인</Text>
-        <TouchableOpacity style={styles.retry} onPress={() => refetch()}>
-          <Text style={styles.retryText}>다시 시도</Text>
+      <View className="flex-1 items-center justify-center p-6">
+        <Text className="text-[16px] text-[#c00] mb-2">건물 목록을 불러오지 못했습니다.</Text>
+        <Text className="text-[13px] text-[#888] mb-4">API_BASE_URL / Backend(:8080) 확인</Text>
+        <TouchableOpacity className="bg-[#0066cc] px-4 py-2.5 rounded-lg" onPress={() => refetch()}>
+          <Text className="text-white font-semibold">다시 시도</Text>
         </TouchableOpacity>
       </View>
     );
@@ -63,7 +62,7 @@ export function MapScreen() {
 
   return (
     <MapView
-      style={styles.map}
+      style={{flex: 1}} // 서드파티 컴포넌트는 className 대신 style 사용
       provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
       initialRegion={initialRegion}
       showsUserLocation
@@ -82,17 +81,3 @@ export function MapScreen() {
     </MapView>
   );
 }
-
-const styles = StyleSheet.create({
-  map: {flex: 1},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24},
-  error: {fontSize: 16, color: '#c00', marginBottom: 8},
-  hint: {fontSize: 13, color: '#888', marginBottom: 16},
-  retry: {
-    backgroundColor: '#0066cc',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  retryText: {color: '#fff', fontWeight: '600'},
-});
