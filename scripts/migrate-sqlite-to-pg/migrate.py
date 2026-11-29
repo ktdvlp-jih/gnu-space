@@ -34,7 +34,7 @@ class BuildingRow:
 
 def load_sqlite(path: Path) -> tuple[list[BuildingRow], list[dict], list[dict], list[dict]]:
     conn = sqlite3.connect(path)
-    conn.text_factory = lambda b: b.decode("cp949", errors="replace") if isinstance(b, bytes) else b
+    # building 등 본문 테이블은 UTF-8. cp949 테이블 NAME만 레거시 바이트.
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
 
@@ -55,7 +55,25 @@ def load_sqlite(path: Path) -> tuple[list[BuildingRow], list[dict], list[dict], 
 
     departments = [dict(r) for r in cur.execute("SELECT buildNum, deptName, roomNum, descript, webPage FROM department")]
     innermaps = [dict(r) for r in cur.execute("SELECT buildNum, floor, mapPath FROM innermap")]
-    aliases_raw = [dict(r) for r in cur.execute("SELECT IDX, NAME, X, Y, IMG_PATH FROM cp949")]
+
+    # cp949 테이블: 텍스트 컬럼이 UTF-8이 아님 → bytes로 읽은 뒤 cp949 디코드
+    conn.text_factory = bytes
+    aliases_raw: list[dict] = []
+    for r in conn.execute("SELECT IDX, NAME, X, Y, IMG_PATH FROM cp949"):
+        name_b = r[1]
+        if isinstance(name_b, (bytes, bytearray)):
+            name = name_b.decode("cp949", errors="replace")
+        else:
+            name = str(name_b)
+        x, y = r[2], r[3]
+        img = r[4]
+        if isinstance(x, (bytes, bytearray)):
+            x = x.decode("ascii", errors="replace")
+        if isinstance(y, (bytes, bytearray)):
+            y = y.decode("ascii", errors="replace")
+        if isinstance(img, (bytes, bytearray)):
+            img = img.decode("utf-8", errors="replace")
+        aliases_raw.append({"IDX": r[0], "NAME": name, "X": x, "Y": y, "IMG_PATH": img})
 
     conn.close()
     return buildings, departments, innermaps, aliases_raw

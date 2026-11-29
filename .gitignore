@@ -26,6 +26,12 @@ ai-service/**/__pycache__/
 .env
 .env.local
 deploy/.env
+**/.venv/
 
 # SpecStory (statistics only)
 .specstory/statistics.json
+
+# IDE 컴파일 산출물·개인 IDE 상태
+backend/bin/
+xcuserdata/
+*.xcuserstate

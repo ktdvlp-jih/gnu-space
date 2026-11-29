@@ -60,6 +60,7 @@ async def main(dsn: str, api_key: str | None) -> None:
             ).strip()
             title = f"건물: {b['name']}"
             vec = await embed(f"{title}\n{content}", client, model)
+            vec_literal = "[" + ",".join(str(float(x)) for x in vec) + "]"
             await conn.execute(
                 """
                 INSERT INTO campus_document (campus_id, title, content, source_type, embedding)
@@ -68,7 +69,7 @@ async def main(dsn: str, api_key: str | None) -> None:
                 campus_id,
                 title,
                 content,
-                vec,
+                vec_literal,
             )
             count += 1
 
