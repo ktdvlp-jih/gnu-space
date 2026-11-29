@@ -22,7 +22,13 @@ export interface AppConfig {
   jwt: { secret: string; expirationMs: number };
   auth: { mobileUsername: string; mobilePasswordHash: string };
   /** 내부 AI 서비스(FastAPI) 호출 설정. 모바일은 이 서비스를 직접 호출하지 않는다. */
-  ai: { baseUrl: string; internalApiKey: string; timeoutMs: number };
+  ai: {
+    baseUrl: string;
+    internalApiKey: string;
+    timeoutMs: number;
+    /** SSE 스트림 전체 상한. 일반 호출 timeout 보다 길다. */
+    streamTimeoutMs: number;
+  };
 }
 
 function requireNumber(raw: string | undefined, fallback: number, key: string): number {
@@ -100,6 +106,11 @@ export function loadAppConfig(): Record<string, AppConfig> {
         baseUrl: (process.env.AI_SERVICE_URL ?? 'http://localhost:8003').replace(/\/+$/, ''),
         internalApiKey: process.env.INTERNAL_API_KEY ?? '',
         timeoutMs: requireNumber(process.env.AI_TIMEOUT_MS, 30000, 'AI_TIMEOUT_MS'),
+        streamTimeoutMs: requireNumber(
+          process.env.AI_STREAM_TIMEOUT_MS,
+          120000,
+          'AI_STREAM_TIMEOUT_MS',
+        ),
       },
     },
   };

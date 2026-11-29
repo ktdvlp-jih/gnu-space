@@ -30,9 +30,55 @@ export class AiClient {
   }
 
   async post<TRes>(path: string, body: unknown, requestId: string): Promise<TRes> {
+    const response = await this.send(
+      path,
+      body,
+      requestId,
+      AbortSignal.timeout(this.config.timeoutMs),
+    );
+    try {
+      return (await response.json()) as TRes;
+    } catch (error) {
+      // 헤더 수신 후 본문을 읽는 도중에도 같은 signal 이 만료될 수 있다.
+      if (isTimeout(error)) {
+        throw new GatewayTimeoutException('AI 서비스 응답 시간이 초과되었습니다.');
+      }
+      this.logger.error(`AI 응답이 JSON 이 아님 path=${path} requestId=${requestId}`);
+      throw new BadGatewayException('AI 서비스 응답을 해석할 수 없습니다.');
+    }
+  }
+
+  /**
+   * SSE 스트림을 연다. 헤더 수신 전의 실패(연결·4xx/5xx·timeout)는 예외로 던져
+   * 호출자가 정상적인 HTTP 오류 응답을 보낼 수 있게 한다. 본문 소비는 호출자 몫이며,
+   * `clientSignal` 이 abort 되면(모바일 연결 종료) 업스트림도 즉시 끊는다.
+   */
+  openStream(
+    path: string,
+    body: unknown,
+    requestId: string,
+    clientSignal: AbortSignal,
+  ): Promise<Response> {
+    return this.send(
+      path,
+      body,
+      requestId,
+      AbortSignal.any([clientSignal, AbortSignal.timeout(this.config.streamTimeoutMs)]),
+      'text/event-stream',
+    );
+  }
+
+  private async send(
+    path: string,
+    body: unknown,
+    requestId: string,
+    signal: AbortSignal,
+    accept = 'application/json',
+  ): Promise<Response> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Request-Id': requestId,
+      Accept: accept,
     };
     if (this.config.internalApiKey) {
       headers['X-Internal-Api-Key'] = this.config.internalApiKey;
@@ -44,7 +90,7 @@ export class AiClient {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(this.config.timeoutMs),
+        signal,
       });
     } catch (error) {
       if (isTimeout(error)) {
@@ -66,16 +112,7 @@ export class AiClient {
       throw mapUpstreamStatus(response.status);
     }
 
-    try {
-      return (await response.json()) as TRes;
-    } catch (error) {
-      // 헤더 수신 후 본문을 읽는 도중에도 같은 signal 이 만료될 수 있다.
-      if (isTimeout(error)) {
-        throw new GatewayTimeoutException('AI 서비스 응답 시간이 초과되었습니다.');
-      }
-      this.logger.error(`AI 응답이 JSON 이 아님 path=${path} requestId=${requestId}`);
-      throw new BadGatewayException('AI 서비스 응답을 해석할 수 없습니다.');
-    }
+    return response;
   }
 }
 

@@ -15,7 +15,7 @@ function configOf(auth: AppConfig['auth']): Partial<ConfigService> {
     database: { host: 'localhost', port: 5432, name: 'x', user: 'x', password: 'x' },
     jwt: { secret: TEST_SECRET, expirationMs: EXPIRATION_MS },
     auth,
-    ai: { baseUrl: 'http://localhost:8003', internalApiKey: '', timeoutMs: 30000 },
+    ai: { baseUrl: 'http://localhost:8003', internalApiKey: '', timeoutMs: 30000, streamTimeoutMs: 120000 },
   };
   return {
     getOrThrow: ((key: string) => {

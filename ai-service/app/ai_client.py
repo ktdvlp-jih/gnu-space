@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+
 from openai import AsyncOpenAI
 
 from app.config import settings
@@ -16,6 +19,36 @@ async def create_embedding(text: str) -> list[float]:
         input=text,
     )
     return response.data[0].embedding
+
+
+_SYSTEM_PROMPT = "경상대학교 캠퍼스 안내 AI입니다. 제공된 문서만 근거로 한국어로 답변하세요."
+
+
+def _rag_messages(question: str, contexts: list[str]) -> list[dict]:
+    context_block = "\n\n".join(f"- {c}" for c in contexts)
+    return [
+        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "user", "content": f"질문: {question}\n\n참고 문서:\n{context_block}"},
+    ]
+
+
+async def rag_answer_stream(question: str, contexts: list[str]) -> AsyncIterator[str]:
+    """답변을 조각(token)으로 흘려보낸다. 키가 없으면 개발용 문구를 단어 단위로 흘린다."""
+    if not settings.openai_api_key:
+        text = f"[개발 모드] 질문: {question}\n참고 문서 {len(contexts)}건"
+        for word in text.split(" "):
+            await asyncio.sleep(0.05)
+            yield word + " "
+        return
+
+    stream = await client.chat.completions.create(
+        model=settings.chat_model,
+        messages=_rag_messages(question, contexts),
+        stream=True,
+    )
+    async for chunk in stream:
+        if chunk.choices and chunk.choices[0].delta.content:
+            yield chunk.choices[0].delta.content
 
 
 async def rag_answer(question: str, contexts: list[str]) -> str:

@@ -1,10 +1,17 @@
+import json
 import logging
 import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
-from app.ai_client import create_embedding, rag_answer, vision_building_hint
+from app.ai_client import (
+    create_embedding,
+    rag_answer,
+    rag_answer_stream,
+    vision_building_hint,
+)
 from app.config import settings
 from app.db import get_pool, search_similar_documents, to_vector_literal
 from app.schemas import (
@@ -74,12 +81,12 @@ async def health():
     return {"status": "UP", "openai_configured": bool(settings.openai_api_key)}
 
 
-@app.post("/search/rag", response_model=RagSearchResponse)
-async def search_rag(body: RagSearchRequest):
+async def _retrieve_sources(question: str) -> list[str]:
+    """RAG 검색 단계. /search/rag 와 /search/rag/stream 이 공유한다."""
     if pool is None:
         raise HTTPException(503, "DB 연결 없음")
 
-    embedding = await create_embedding(body.question)
+    embedding = await create_embedding(question)
     docs = await search_similar_documents(pool, embedding)
     sources = [f"{d['title']}: {d['content'][:200]}" for d in docs]
 
@@ -91,12 +98,50 @@ async def search_rag(body: RagSearchRequest):
             WHERE name ILIKE $1 OR college ILIKE $1
             LIMIT 3
             """,
-            f"%{body.question[:20]}%",
+            f"%{question[:20]}%",
         )
         sources = [f"{r['name']} ({r['college']})" for r in rows]
+    return sources
 
+
+@app.post("/search/rag", response_model=RagSearchResponse)
+async def search_rag(body: RagSearchRequest):
+    sources = await _retrieve_sources(body.question)
     answer = await rag_answer(body.question, sources)
     return RagSearchResponse(answer=answer, sources=sources)
+
+
+def _sse(event: str, data: dict) -> str:
+    # data 는 한 줄 JSON 이다(개행은 JSON 이 \n 으로 이스케이프한다) — SSE 프레이밍이 깨지지 않는다.
+    # ensure_ascii=True(기본값)로 한글을 \uXXXX 로 이스케이프해 전송 바이트를 전부 ASCII 로 만든다.
+    # React Native 의 XHR 증분 수신은 청크마다 UTF-8 을 디코딩하므로, 청크 경계가 멀티바이트
+    # 문자 한가운데에 걸리면 글자가 깨질 수 있다. ASCII 만 보내면 이 문제가 원천적으로 없다.
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+@app.post("/search/rag/stream")
+async def search_rag_stream(body: RagSearchRequest):
+    """
+    SSE: sources → token* → done (실패 시 error). 검색 단계의 실패는 스트림 시작 전에
+    HTTP 오류로 돌려주고, 생성 도중의 실패만 error 이벤트로 알린다.
+    """
+    sources = await _retrieve_sources(body.question)
+
+    async def events():
+        yield _sse("sources", {"sources": sources})
+        try:
+            async for text in rag_answer_stream(body.question, sources):
+                yield _sse("token", {"text": text})
+            yield _sse("done", {})
+        except Exception:  # 모델 호출 실패 — 내부 상세는 로그에만 남긴다
+            logger.exception("RAG 스트림 생성 실패")
+            yield _sse("error", {"message": "답변 생성 중 오류가 발생했습니다."})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/vision/building", response_model=VisionBuildingResponse)
