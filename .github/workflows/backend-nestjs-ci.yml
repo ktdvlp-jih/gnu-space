@@ -203,16 +203,23 @@ jobs:
           vecdim=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
             "SELECT format_type(atttypid, atttypmod) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.relname='campus_document' AND a.attname='embedding';")
           campus=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM campus;")
-          echo "tables=$tables indexes=$indexes gist=$gist hnsw=$hnsw embedding=$vecdim campus=$campus"
+          # 0001: 건물 외곽 컬럼·GIST 인덱스·기본 외곽 트리거
+          footprint=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
+            "SELECT count(*) FROM pg_indexes WHERE indexname='idx_building_footprint' AND indexdef ILIKE '%gist%';")
+          trigger=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c \
+            "SELECT count(*) FROM pg_trigger WHERE tgname='trg_building_default_footprint' AND NOT tgisinternal;")
+          echo "tables=$tables indexes=$indexes gist=$gist hnsw=$hnsw embedding=$vecdim campus=$campus footprint_idx=$footprint trigger=$trigger"
           test "$tables" -eq 6
-          test "$indexes" -eq 16
+          test "$indexes" -eq 17   # 0000 의 16개 + 0001 idx_building_footprint
           test "$gist" -eq 1
           test "$hnsw" -eq 1
           test "$vecdim" = "vector(1536)"
           test "$campus" -eq 1
+          test "$footprint" -eq 1
+          test "$trigger" -eq 1
 
       - name: Baseline is idempotent
-        # 재실행 시 저널이 1건으로 유지되어야 한다 (중복 적용 없음).
+        # 재실행 시 저널이 마이그레이션 수(0000, 0001 = 2건)로 유지되어야 한다 (중복 적용 없음).
         env:
           PGPASSWORD: ci-ephemeral-postgres
         run: |
@@ -221,5 +228,5 @@ jobs:
           journal=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM drizzle.__drizzle_migrations;")
           campus=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM campus;")
           echo "journal=$journal campus=$campus"
-          test "$journal" -eq 1
+          test "$journal" -eq 2
           test "$campus" -eq 1
