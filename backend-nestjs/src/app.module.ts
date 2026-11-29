@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { loadAppConfig } from './config/configuration';
 import { DatabaseModule } from './database/database.module';
+import { AiModule } from './modules/ai/ai.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BuildingsModule } from './modules/buildings/buildings.module';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
@@ -14,6 +15,7 @@ import { HealthModule } from './modules/health/health.module';
     ConfigModule.forRoot({ isGlobal: true, load: [loadAppConfig] }),
     DatabaseModule,
     AuthModule,
+    AiModule,
     BuildingsModule,
     HealthModule,
   ],

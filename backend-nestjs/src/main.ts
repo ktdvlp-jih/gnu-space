@@ -11,7 +11,14 @@ async function bootstrap(): Promise<void> {
   // 2번째로 넘기면 조용히 무시된다.
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    new FastifyAdapter({
+      // /api/v1/ai/vision/building 은 base64 이미지를 받는다. Fastify 기본값(1MiB)으로는
+      // 카메라 프레임이 413 이 된다. DTO(@MaxLength)와 nginx client_max_body_size 가
+      // 실제 상한이고, 이 값은 그보다 약간 크게 둔다.
+      bodyLimit: 10 * 1024 * 1024,
+      // 클라이언트가 보낸 X-Request-Id 를 그대로 correlation ID 로 쓴다.
+      requestIdHeader: 'x-request-id',
+    }),
     {
       // 구조화 JSON 로그 — 플랫폼이 stdout 을 수집한다.
       // NestJS 11 의 ConsoleLoggerOptions 에는 `redact` 가 없다(12 전용).
