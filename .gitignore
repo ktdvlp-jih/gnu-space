@@ -28,10 +28,18 @@ ai-service/**/__pycache__/
 deploy/.env
 **/.venv/
 
-# SpecStory (statistics only)
-.specstory/statistics.json
+# SpecStory — AI 대화 기록. 개인 정보·로컬 맥락이 섞일 수 있어 추적하지 않는다
+.specstory/
 
 # IDE 컴파일 산출물·개인 IDE 상태
 backend/bin/
 xcuserdata/
 *.xcuserstate
+
+# OS·편집기·캐시
+*.log
+*.swp
+.vscode/
+__pycache__/
+*.pyc
+DerivedData/
