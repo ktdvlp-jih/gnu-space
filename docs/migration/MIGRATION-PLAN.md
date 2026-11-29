@@ -367,10 +367,10 @@ NativeWind는 **미사용 의존성**이고 6개 화면 전부 `StyleSheet`다. 
 | ~~P3~~ | ~~e2e·계약비교의 CI 이식성~~ | **해결 (2026-11-27)** | — | e2e 24종을 legacyBuildNum 동적 조회로 재작성. CI 에 레거시 데이터 시딩 + e2e job 추가. `compare.py` 는 설계상 로컬 전용으로 유지(아래 상세) |
 | P4 | **iOS 실기기 동작** | 실기기 필요. **시뮬레이터 검증은 완료(아래 §11)** | 아이폰 연결 후 `npm run ios -- --device` | 시뮬레이터에서 지도·검색·AR 폴백 확인. 실제 카메라·센서·GPS 는 실기기 전용 |
 | ~~P5~~ | ~~Android 전면 검증~~ | **해결 (2026-11-27)** | — | 에뮬레이터로 5개 화면 전부 실제 확인. 결함 1건 발견·수정(아래) |
-| P6 | **GitHub Actions 실제 실행** | 로컬에서 워크플로 실행 불가 | push 또는 `workflow_dispatch` | YAML 파싱만 검증. 단정 내용은 로컬에서 동일하게 통과 확인 |
+| ~~P6~~ | ~~GitHub Actions 실제 실행~~ | **해결 (2026-11-29)** | — | `Backend NestJS CI` 3개 job(build/e2e/migration-smoke) 전부 Actions 러너에서 success. e2e 24/24(Linux, id 1부터) |
 | P7 | **OpenAI 실제 호출 경로** | API 키 미설정 (사용자가 마지막에 설정 예정) | `OPENAI_API_KEY` 설정 | 폴백 경로만 확인. RAG·Vision 실제 응답 미확인 |
 | P8 | **`INTERNAL_API_KEY` 운영 적용** | `.env*` 는 전역 규칙상 미수정 | 사용자가 값 설정 | 미설정 시 `/embeddings/sync` 는 503(안전). 코드·compose·CI 전달 경로는 완료 |
-| P9 | **더미 임베딩 오염** | 전환 범위 밖(별도 과제로 분류) | 별도 승인 | 키 부재 시 `[0.0]*1536` 저장 가능. rule 03 의 "폴백 보존" 과 충돌하므로 판단 필요 |
+| P9 | **더미 임베딩 오염** | **(b)안 구현 완료 (2026-11-29)** — 쓰기 거부, 읽기 폴백 보존 | **기존 58건 재시딩은 OpenAI 키 필요** | DB 의 58건은 여전히 영벡터. 키 설정 후 `seed.py` 재실행 필요(아래 §14) |
 | P10 | **Spring Boot 소스 제거** | 기능 동등성 수용 전까지 보존 원칙 | 사용자 수용 확인 | 롤백 경로로 유지 중. `backend-ci.yml` 도 유지 |
 
 ### 아직 착수하지 않은 Phase (PASS 아님)
@@ -607,3 +607,59 @@ Xcode 26.6 / iPhone 17 Pro 시뮬레이터(iOS 26.5)로 빌드·설치·실행�
 - **한 커밋은 단독으로 빌드돼야 한다.** `app.module.ts` 가 모든 기능 모듈을 import 하므로 "기반 → 건물 API" 로 쪼개면 중간 커밋이 빌드되지 않았다(실제로 깨진 것을 깨끗한 체크아웃에서 확인하고 되돌림). 그래서 본체는 한 커밋으로 묶고 마이그레이션·e2e·정책 테스트를 분리했다. 각 커밋은 `git archive` 로 깨끗한 체크아웃을 만들어 빌드·단위 테스트를 단독 검증했다.
 - **`docker-compose.yml` 은 이전 작업자 변경(nginx 분리·127.0.0.1 바인딩)과 이번 변경이 같은 파일에 얽혀** hunk 단위 분리가 위험해 한 커밋으로 묶고 본문에 `[이번 작업]`/`[기존 작업]` 으로 구분했다.
 - `backend/bin/`(IDE 컴파일 산출물 .class 45개)과 `xcuserdata/`(개인 Xcode 상태)가 미추적으로 섞여 있어 `.gitignore` 로 제외했다. 커밋 대상 167개 파일은 시크릿 패턴·`.env` 실파일·`node_modules`/`Pods`/`build` 혼입을 검사해 0건을 확인했다.
+
+
+---
+
+## 14. 2026-11-29 — 해시 검증·P9·보안 기준·실제 CI
+
+### DEPLOY_MOBILE_PASSWORD_HASH 실제 검증 (로컬 격리 스택)
+
+문서에 적은 "작은따옴표 필수"가 추측이 아님을 실측했다.
+
+| .env 형태 | compose 가 읽은 값 |
+|---|---|
+| 따옴표 없음 | **훼손** (60자 → 48자) |
+| 작은따옴표 | 보존 |
+| `deploy.yml` 이 만드는 `.env` | 보존 |
+
+이어서 compose 스택(postgres+backend)을 실제로 올려 확인했다.
+
+| 시나리오 | 결과 |
+|---|---|
+| 훼손된 해시 | 백엔드 기동 거부(`exit=1`), 따옴표 안내 메시지 포함 |
+| 보존된 해시 | `healthy`, `/ready` DB 연결, **올바른 비밀번호 200**, 개발용 `mobile123` **401**, 틀린 비밀번호 401 |
+
+**검증 방법 정정:** 처음에 "작은따옴표도 훼손(63자)"으로 나왔는데 `docker compose config` 가 출력할 때 `$` 를 `$$` 로 이스케이프해서 보여주는 것을 값으로 오인한 **검증 오류**였다. `$$` 를 복원해 비교하니 보존으로 확인됐다.
+
+**검증 중 발견한 실제 결함:** `postgis/postgis:17-3.7` 에는 **arm64 매니페스트가 없어**(`no match for platform`) Apple Silicon 에서 `docker compose up` 이 그대로는 안 된다. 이전엔 `--platform linux/amd64` 를 직접 줘서 가려져 있었다. compose `postgres` 서비스에 `platform: linux/amd64` 를 고정했다(CI·운영은 x86_64 라 네이티브).
+
+### P9 — (b)안 구현
+
+- `/embeddings/sync`: OpenAI 키가 없으면 **503** (`INTERNAL_API_KEY` 인증이 먼저). DB 58→58 무변경 확인.
+- `seed.py`: 키가 없으면 **DB 를 건드리기 전에** 중단(종료코드 2). 기존에는 영벡터 폴백 후 `DELETE` 를 먼저 실행해 기존 seed 행을 지우는 구조였다. 도달 불가능해진 영벡터 폴백 분기는 제거했다.
+- 읽기(`/health`, `/search/rag`, `/vision/building`) 개발 모드 폴백은 **보존**(rule 03).
+- **남은 일:** DB 의 기존 58건은 여전히 영벡터다. OpenAI 키를 설정한 뒤 `scripts/seed-rag/seed.py` 를 실행하면 `source_type='seed'` 행을 지우고 실제 임베딩으로 다시 넣는다(**DB 쓰기**). 키 설정 전에는 실행해도 중단된다.
+
+### 보안 기준 규정 (5번 항목 위임)
+
+실제 점검에서 확인한 공백 4곳을 규정·적용·검증했다. 상세는 [SECURITY.md](../development/SECURITY.md).
+
+| 공백 | 조치 | 검증 |
+|---|---|---|
+| ai-service 가 root 로 실행 | 비권한 사용자(uid 10001) | 컨테이너 내부 uid 확인 |
+| compose 하드닝 0건 | `no-new-privileges` + `cap_drop: ALL` (backend, ai-service) | `NoNewPrivs=1`, `CapEff=0`, 하드닝 후에도 healthy·API 동작 |
+| 로그인 무제한 시도 | nginx IP당 5회/분, burst 5 → 429 | 연속 12회 → 6회 통과 후 429, 다른 API 무영향 |
+| 서버 버전·헤더 노출 | `server_tokens off`, nosniff/DENY/no-referrer | 응답 헤더 확인 |
+
+postgres 는 공식 이미지가 `chown`/`gosu` 를 쓰므로 `cap_drop` 을 적용하지 않는다(예외로 문서화).
+
+### 실제 GitHub Actions 결과 (P6)
+
+`main` 첫 push(`d6f67f4`)에서 `Backend NestJS CI` 가 Actions 러너에서 실행됐다: build · e2e(빈 DB → baseline → 58건 시딩 → **24/24**) · migration-smoke 전부 success. AI Service CI · Backend CI(Spring) success.
+
+**`Deploy (self-hosted)` 는 실행되지 않는다** — self-hosted 러너가 0개이고 `DEPLOY_*` 시크릿이 미설정이다. 러너 연결 전 큐에 쌓인 실행 1건을 취소했다.
+
+### `.specstory` 이력 — 미해결 (승인 필요)
+
+원격 `origin/main` 의 이력(`d29ec13` 등 초기 4개 커밋)에 `.specstory` 대화 기록 6개가 **이미 포함**돼 있다. 로컬 이력만 고쳐서는 지워지지 않고, 지우려면 `main` 을 **force push** 해 공유 이력을 덮어써야 한다. 현재 추적은 해제했고(최신 트리에는 없음) 이력만 남아 있다. force push 는 별도 명시 승인이 필요해 하지 않았다.
