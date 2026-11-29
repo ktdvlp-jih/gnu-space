@@ -22,6 +22,6 @@
 ## 주의
 
 - 마이그레이션은 컨테이너 기동에 포함되지 않는다. 배포 후 `node dist/database/migrate.js` 를 실행한다(운영 DB 변경은 사전 승인).
-- 컨테이너를 재생성하면 nginx(컨테이너형)가 이전 IP 를 캐시할 수 있다 → nginx 를 재시작하거나 reload 한다(검증 중 실제로 502 발생).
+- 컨테이너형 nginx(`deploy/docker/nginx/default.conf`)는 Docker DNS(`resolver 127.0.0.11`)로 `backend` 를 요청 시점에 다시 해석한다. 이전에는 시작 시 IP 를 캐시해 backend 재생성 후 502 가 났다(2026-11-29 실제 발생). 수정 후 backend 의 IP 가 바뀐 상태(172.22.0.3→.6)에서 nginx 재시작 없이 200 복구를 확인했다. 호스트 nginx 는 `127.0.0.1` 고정 포트라 해당 없음.
 - 롤백: `deploy/docker-compose.yml` 의 backend `dockerfile` 을 `backend/Dockerfile`(Spring)로 되돌린다. Spring 과 NestJS 를 **동시에** 띄우지 않는다.
 - 스트리밍 경로는 nginx 에서 `proxy_buffering off`(`/api/v1/ai/search/rag/stream`). 새 프록시/CDN 을 앞에 두면 같은 설정이 필요하다.
