@@ -9,9 +9,9 @@ ggury 웹 인프라를 인용: **컨테이너는 `127.0.0.1`만 바인드**, TLS
 
 | 서비스 | 이미지/빌드 | 호스트 바인드 | 역할 |
 |--------|-------------|---------------|------|
-| `postgres` | postgis/postgis:17-3.5 | `127.0.0.1:55932→5432` | PostGIS + pgvector |
-| `backend` | Temurin 21 multi-stage | `127.0.0.1:9680→8080` | Spring Boot API |
-| `ai-service` | python:3.12-slim | `127.0.0.1:9780→8000` | FastAPI RAG/Vision |
+| `postgres` | `docker/postgres/Dockerfile` (postgis 17-3.7 + pgvector) | `127.0.0.1:55932→5432` | PostGIS + pgvector |
+| `backend` | `backend-nestjs/Dockerfile` (Node 22, 비root) | `127.0.0.1:9680→8080` | NestJS API (Spring 은 롤백용) |
+| `ai-service` | python:3.12-slim (비root) | `127.0.0.1:9780→8000` | FastAPI RAG/Vision — 내부 전용 |
 
 앱(React Native)은 컨테이너에 넣지 않는다. APK/IPA는 CI에서 별도 빌드.
 
@@ -22,7 +22,8 @@ ggury 웹 인프라를 인용: **컨테이너는 `127.0.0.1`만 바인드**, TLS
 
 ```bash
 cp .env.example .env
-# JWT_SECRET, POSTGRES_PASSWORD, OPENAI_API_KEY(선택) 수정
+# JWT_SECRET, POSTGRES_PASSWORD, AUTH_MOBILE_PASSWORD_HASH(필수, 작은따옴표로 감쌀 것), OPENAI_API_KEY(선택) 수정
+# 자세한 절차: docs/development/LOCAL-SETUP.md · docs/deployment/DEPLOYMENT.md
 ```
 
 ## 실행

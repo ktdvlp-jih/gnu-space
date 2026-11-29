@@ -1,0 +1,25 @@
+# Mobile 아키텍처
+
+> 갱신: 2026-11-29 · Bare React Native **0.86**, React 19.2, TypeScript. Expo 아님.
+
+| 영역 | 사용 | 비고 |
+|---|---|---|
+| 내비게이션 | React Navigation 7 (bottom-tabs + native-stack) | 탭: 캠퍼스 지도 / 건물 검색 / AI 검색 / AR |
+| 서버 상태 | TanStack Query 5 | 건물·층별 지도·주변 건물 |
+| 클라이언트 상태 | Zustand 5 | 인증 토큰 등 |
+| REST | Axios (`src/api/client.ts`) | `API_BASE_URL`(.env) 하나만 사용. 기본 `http://127.0.0.1:8080`(Android 에뮬 `10.0.2.2`). **AI 도 같은 서버** — `AI_BASE_URL` 은 제거됨 |
+| AI 스트림 | XHR + SSE 파서 | [STREAMING-ARCHITECTURE](STREAMING-ARCHITECTURE.md) |
+| 스타일 | StyleSheet(기존) + **Uniwind**(Tailwind 4, 무료 기능) | 점진 전환. 현재 `BuildingListItem` 만 전환. `global.css` 는 `App.tsx` 에서 import |
+| 지도 | react-native-maps | Android 는 Google Maps 키 필요(`GOOGLE_MAPS_API_KEY`), iOS 는 Apple Maps |
+| 카메라 | Vision Camera 5 | [CAMERA-AR-LIFECYCLE](CAMERA-AR-LIFECYCLE.md) |
+
+## 화면 → API
+
+지도·검색·상세·층별 지도·AR 은 `/api/v1/buildings/**`, AI 검색은 `/api/v1/ai/search/rag/stream`. 응답 타입은 `src/types/building.ts` 이며 실제 응답과 필드 일치를 확인했다 **[확인]**.
+
+## 알려진 사항
+
+- **실기기에서는 localhost 를 쓸 수 없다.** `mobile/.env` 의 `API_BASE_URL` 을 PC 의 LAN IP 로 둔다(같은 Wi-Fi). 로컬 nginx/백엔드가 LAN 에서 접근 가능해야 한다(compose 는 기본 `127.0.0.1` 바인드).
+- `npm test`(`jest.config.js`)는 `@react-native/jest-preset` 미설치로 실행되지 않는다. 로직 테스트는 `npm run test:logic`.
+- 로그인 UI 가 없다 — `login()` API 함수는 있으나 화면에서 호출하지 않는다.
+- 층별 지도 데이터는 3행뿐이고 `map_path` 가 `"TODO"` 라 실제 이미지가 없다.

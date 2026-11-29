@@ -663,3 +663,24 @@ postgres 는 공식 이미지가 `chown`/`gosu` 를 쓰므로 `cap_drop` 을 적
 ### `.specstory` 이력 — 해결 (2026-11-29, 사용자 승인 후 force push)
 
 `git filter-repo --invert-paths --path .specstory` 로 전체 이력에서 제거하고 `origin/main` 을 force push 했다(`245d8b6` → `ff41b9c`). 확인: `git log origin/main -- .specstory` 0건, 최신 트리는 재작성 전과 동일. 모든 커밋 SHA 가 바뀌었으므로 다른 클론은 재클론이 필요하다. `.idea` 는 이력에 남아 있다(요청 범위 밖).
+
+---
+
+## 15. 2026-11-29 — Phase 8~12 진행 결과
+
+사용자 지시: "스프링 제거는 마지막에 하고 8~12단계 진행". 결정 ①(FastAPI 내부화)은 B안, ③(Uniwind)은 도입으로 진행했다(권장안 적용).
+
+| Phase | 결과 | 검증 | 남은 것 |
+|---|---|---|---|
+| 8 FastAPI 내부화 | 완료 — `/api/v1/ai/*`(NestJS) → 내부 FastAPI. nginx `/ai/` 제거, FastAPI CORS 제거, 모바일 `AI_BASE_URL` 제거 | 가짜 업스트림 e2e 10건, 실제 compose+nginx 로 RAG/Vision 200·검증 400·`/ai/` 404·AI 중지 시 502·429 확인 | 인증은 기존 동작 보존(`@Public()`) — 로그인 UI 도입 시 재검토 |
+| 9 Streaming | 완료 — FastAPI SSE, NestJS 중계, nginx 버퍼링 해제, RN XHR 클라이언트. **RN 0.86 fetch 는 ReadableStream 없음을 소스로 확인 → XHR 채택** | 단위 14건, e2e 3건, nginx 경유 실측, **iOS 시뮬레이터 런타임 수신 확인** | Android·실기기·background 복귀·실제 OpenAI 스트림 **미확인** |
+| 10 Uniwind | 완료(점진 전환 시작) — NativeWind(미사용)·Tailwind 3 제거, uniwind 1.14 + tailwind 4, `BuildingListItem` 전환 | 릴리스 번들 성공, tsc, iOS 시뮬레이터 렌더링 확인 | 나머지 화면 전환, Android 확인 **미확인** |
+| 11 AR/카메라 | **부분** — 카메라·GPS·센서를 포커스+foreground 에서만 활성화(실제 결함 수정). **ARKit/ARCore 세션은 미구현**(설계 승인·실기기 필요), 설계안 문서화 | 판정 로직 단위 5건, tsc | 실기기 전 항목 **미실행** |
+| 12 문서 | 완료 — `docs/architecture/*`, `docs/development/{TECH-STACK,LOCAL-SETUP,TESTING}`, `docs/deployment/DEPLOYMENT` 신설, `deploy/README` 갱신 | — | 기존 한글 문서(`docs/실행-가이드.md` 등)는 구버전 내용(8081·Spring) 포함 가능 — 신규 문서를 정본으로 본다 |
+
+### 이번 점검에서 새로 발견한 사항
+- `mobile/jest.config.js` 가 참조하는 `@react-native/jest-preset` 미설치 → `npm test` 불가(우회: `npm run test:logic`).
+- compose 가 컨테이너를 재생성하면 컨테이너형 nginx 가 이전 IP 를 캐시해 502 가 난다 → 재시작 필요.
+- 모바일 `.env` 의 API 주소는 LAN IP 이므로, 시뮬레이터/실기기 검증 시 백엔드가 LAN 에서 접근 가능해야 한다.
+- `.specstory`·`.idea` 는 force push 로 전체 이력에서 제거했다(사용자 승인).
+- P10(Spring 제거)은 **마지막 단계로 보류** 중이다.
