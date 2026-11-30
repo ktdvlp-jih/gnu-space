@@ -24,7 +24,12 @@ jest.mock('react-native-vision-camera', () => {
 jest.mock('react-native-webview', () => {
   const React = require('react');
   const {View} = require('react-native');
-  return {WebView: props => React.createElement(View, props)};
+  // PanoramaView 가 ref.injectJavaScript 를 호출하므로 메서드를 가진 ref 를 제공한다
+  const WebView = React.forwardRef((props, ref) => {
+    React.useImperativeHandle(ref, () => ({injectJavaScript: jest.fn()}));
+    return React.createElement(View, props);
+  });
+  return {WebView};
 });
 
 jest.mock('@react-native-community/geolocation', () => ({

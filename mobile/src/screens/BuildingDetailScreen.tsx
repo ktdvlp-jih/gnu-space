@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {NAVER_PANORAMA_ENABLED} from '../config/naver';
 import {useBuilding} from '../hooks/useBuildings';
 import type {RootStackParamList} from '../navigation/types';
 
@@ -70,6 +71,14 @@ export function BuildingDetailScreen({route, navigation}: Props) {
         onPress={() => navigation.navigate('FloorMap', {buildingId})}>
         <Text className="text-white font-semibold text-[16px]">층별 내부 지도</Text>
       </TouchableOpacity>
+
+      {NAVER_PANORAMA_ENABLED ? (
+        <TouchableOpacity
+          className="mt-3 border border-[#0066cc] p-3.5 rounded-lg items-center"
+          onPress={() => navigation.navigate('Panorama', {buildingId})}>
+          <Text className="text-[#0066cc] font-semibold text-[16px]">거리뷰로 보기</Text>
+        </TouchableOpacity>
+      ) : null}
     </ScrollView>
   );
 }

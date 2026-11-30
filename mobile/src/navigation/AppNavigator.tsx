@@ -6,6 +6,7 @@ import {SearchScreen} from '../screens/SearchScreen';
 import {AISearchScreen} from '../screens/AISearchScreen';
 import {BuildingDetailScreen} from '../screens/BuildingDetailScreen';
 import {FloorMapScreen} from '../screens/FloorMapScreen';
+import {PanoramaScreen} from '../screens/PanoramaScreen';
 import type {MainTabParamList, RootStackParamList} from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -38,6 +39,11 @@ export function AppNavigator() {
         name="FloorMap"
         component={FloorMapScreen}
         options={{title: '내부 지도'}}
+      />
+      <Stack.Screen
+        name="Panorama"
+        component={PanoramaScreen}
+        options={{title: '거리뷰'}}
       />
     </Stack.Navigator>
   );
