@@ -36,3 +36,9 @@
 - `0001_building_footprint` + `GET /api/v1/buildings/containing`(API-INVENTORY 참고). 현재 데이터에는 점뿐이라 **점 주변 20m 버퍼**를 근사 외곽으로 쓴다(`footprint_source='approx-buffer-20m'`). 실제 건물 크기와 다르다 — 큰 건물은 20m 를 넘고 작은 건물은 이웃과 겹칠 수 있다. 겹치면 위치점 거리순 배열로 반환한다.
 - 실제 도면 폴리곤이 생기면 `footprint` 와 `footprint_source`(예: `survey`)만 채우면 되고, 트리거는 근사값만 재계산한다.
 - 이 판정은 GPS 오차(실내 수십 m)를 줄이지 않는다. 오차가 외곽 크기보다 크면 여전히 틀린다 — 그래서 3단계(QR/NFC 앵커)가 정확도를 결정한다.
+
+## 2026-11-30 — 네이버 API 의 실내 지원 재확인
+
+- **실내 파노라마(실내 거리뷰): API 근거 없음 [확인: 공식 문서].** 파노라마 클래스의 `PanoramaOptions`/`PanoramaLocation`/`PanoramaPov` 어디에도 실내·층 속성이 없고, 위치 정보에는 도로명(`title`)·주소·촬영 좌표·촬영일이 있다. 서비스 설명도 "거리뷰, 항공뷰"다([파노라마 클래스](https://navermaps.github.io/maps.js.ncp/docs/naver.maps.Panorama.html)).
+- **실내지도(도면형 지도 유형): 문서에 존재 [확인: [Maps 개요](https://guide.ncloud-docs.com/docs/maps-overview) 의 지도 유형 목록].** 다만 가좌캠퍼스 건물이 포함되는지, API 로 층별 도면을 받을 수 있는지는 **[미확인]**(키로 확인 필요). 파노라마와는 별개 기능이다.
+- **결론/방향:** 건물 내부는 (1) 직접 그리는 도면(`floor_map.layout_data` JSON + SVG 렌더링) 을 기본으로 하고, (2) 네이버 실내지도·학교 VR 투어 실내 장면은 확인·허락되면 보강한다.
