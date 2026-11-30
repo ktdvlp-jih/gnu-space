@@ -1,7 +1,6 @@
 import { Body, Controller, HttpCode, Logger, Post, Req, Res } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { FastifyReply, FastifyRequest } from 'fastify';
-import { Public } from '../../common/decorators/public.decorator';
 import { AiClient } from './ai.client';
 import {
   RagSearchRequestDto,
@@ -13,18 +12,19 @@ import {
 /**
  * 모바일 → NestJS → FastAPI. 모바일은 FastAPI 를 직접 호출하지 않는다(Phase 8).
  *
- * 기존에 FastAPI 를 직접 호출하던 읽기 경로(/search/rag, /vision/building)와
- * 동일하게 인증 없이 열려 있다(동작 보존). 인증 도입은 모바일 로그인 UI 가
- * 생긴 뒤의 별도 결정이며, 그동안은 nginx 의 속도 제한이 비용 방어선이다.
+ * 인증 필요(2026-11-30 결정): OpenAI 비용이 드는 경로라 전역 JwtAuthGuard 의 기본 차단을 그대로
+ * 적용한다(@Public 없음). 토큰이 없거나 유효하지 않으면 핸들러·업스트림 호출 전에 401 이다.
+ * 스트림 엔드포인트도 Guard 가 먼저 실행되므로 401 은 SSE 가 아니라 일반 JSON 이다.
+ * 속도 제한(nginx 30r/m)은 인증과 별개로 유지한다.
  */
 @ApiTags('AI')
+@ApiBearerAuth()
 @Controller('api/v1/ai')
 export class AiController {
   private readonly logger = new Logger(AiController.name);
 
   constructor(private readonly ai: AiClient) {}
 
-  @Public()
   @Post('search/rag')
   @HttpCode(200)
   @ApiOperation({ summary: 'RAG 질의응답 (FastAPI /search/rag 중계)' })
@@ -39,7 +39,6 @@ export class AiController {
     );
   }
 
-  @Public()
   @Post('vision/building')
   @HttpCode(200)
   @ApiOperation({ summary: '건물 이미지 인식 (FastAPI /vision/building 중계)' })
@@ -62,7 +61,6 @@ export class AiController {
    * - 모바일이 연결을 끊으면 업스트림 요청도 즉시 abort 해 OpenAI 토큰 낭비를 막는다.
    * - 스트림 도중 업스트림이 끊기면 `error` 이벤트를 보내고 종료한다(이미 200 을 보냈다).
    */
-  @Public()
   @Post('search/rag/stream')
   @HttpCode(200)
   @ApiOperation({ summary: 'RAG 질의응답 SSE 스트림 (FastAPI /search/rag/stream 중계)' })

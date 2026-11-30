@@ -365,6 +365,41 @@ describe('App (e2e)', () => {
     });
   });
 
+  describe('AI 엔드포인트 — 로그인 필요 (2026-11-30)', () => {
+    const aiRoutes: [string, object][] = [
+      ['/api/v1/ai/search/rag', { question: '도서관 어디야?' }],
+      ['/api/v1/ai/search/rag/stream', { question: '도서관 어디야?' }],
+      ['/api/v1/ai/vision/building', { image_base64: 'dGVzdA==' }],
+    ];
+
+    it.each(aiRoutes)('토큰이 없으면 %s 는 401 (업스트림 호출 전에 차단, SSE 아님)', async (path, body) => {
+      const res = await request(app.getHttpServer()).post(path).send(body).expect(401);
+      expect(res.headers['content-type']).toContain('application/json');
+      expect(res.body.status).toBe(401);
+    });
+
+    it('잘못된 토큰은 401', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/ai/search/rag')
+        .set('Authorization', 'Bearer not-a-valid-token')
+        .send({ question: 'q' })
+        .expect(401);
+    });
+
+    it('유효한 토큰이면 인증을 통과한다(이 테스트에서는 FastAPI 가 없어 502 가 정상)', async () => {
+      const login = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ username: 'mobile', password: 'mobile123' })
+        .expect(200);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/ai/search/rag')
+        .set('Authorization', `Bearer ${login.body.accessToken}`)
+        .send({ question: 'q' });
+      // 401 이 아니면 인증은 통과한 것이다. FastAPI 가 없으면 502, 떠 있으면 200.
+      expect([200, 502, 504]).toContain(res.status);
+    });
+  });
+
   describe('전역 인증 Guard — 기본 차단 태세', () => {
     it('정의되지 않은 경로는 404 다 (기존 Spring 은 403 — 문서화된 허용 차이)', async () => {
       const res = await request(app.getHttpServer()).get('/api/v1/secret').expect(404);
