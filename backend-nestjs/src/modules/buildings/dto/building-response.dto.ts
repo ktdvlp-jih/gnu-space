@@ -55,6 +55,21 @@ export class FloorPlanDto {
   @ApiProperty({ type: 'object', additionalProperties: true }) layout!: Record<string, unknown>;
 }
 
+/** 신규(0003): 층별 안내 — 한 층에 어떤 시설이 있는지. 방의 위치·크기는 없다. */
+export class FloorInfoDto {
+  @ApiProperty({ example: '1층' }) label!: string;
+  @ApiProperty({ nullable: true }) floorMin!: number | null;
+  @ApiProperty({ nullable: true }) floorMax!: number | null;
+  @ApiProperty({ type: [String] }) items!: string[];
+}
+
+export class BuildingFloorInfoDto {
+  @ApiProperty({ nullable: true, description: '건물 개요 문구(없으면 null)' }) note!: string | null;
+  @ApiProperty({ type: [FloorInfoDto] }) floors!: FloorInfoDto[];
+  @ApiProperty({ nullable: true, example: 'gnu-campusmap' }) source!: string | null;
+  @ApiProperty({ nullable: true, example: '2026-11-30', description: '정보를 수집한 날짜' }) collectedAt!: string | null;
+}
+
 /** 기존 Spring FloorMapResponse */
 export class FloorMapDto {
   @ApiProperty() id!: number;

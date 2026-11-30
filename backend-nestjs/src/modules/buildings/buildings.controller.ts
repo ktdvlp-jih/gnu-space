@@ -6,6 +6,7 @@ import { SpatialService } from '../spatial/spatial.service';
 import { BuildingsService } from './buildings.service';
 import {
   BuildingDetailDto,
+  BuildingFloorInfoDto,
   ContainingBuildingDto,
   FloorPlanDto,
   BuildingSummaryDto,
@@ -77,6 +78,16 @@ export class BuildingsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<BuildingDetailDto> {
     return this.buildingsService.findById(id);
+  }
+
+  @Public()
+  @Get(':id/floor-info')
+  @ApiOperation({
+    summary: '층별 안내 (신규) — 층마다 어떤 시설이 있는지',
+    description: '출처: 경상국립대학교 캠퍼스맵(수집일 포함). 방의 위치·크기는 없다. 안내가 없으면 빈 floors, 건물이 없으면 404.',
+  })
+  floorInfo(@Param('id', ParseIntPipe) id: number): Promise<BuildingFloorInfoDto> {
+    return this.floorsService.findFloorInfoByBuildingId(id);
   }
 
   @Public()

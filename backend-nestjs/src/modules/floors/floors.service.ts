@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { FloorMapDto, FloorPlanDto } from '../buildings/dto/building-response.dto';
+import { BuildingFloorInfoDto, FloorMapDto, FloorPlanDto } from '../buildings/dto/building-response.dto';
 import { FloorsRepository } from './floors.repository';
 
 @Injectable()
@@ -23,5 +23,13 @@ export class FloorsService {
       throw new NotFoundException('Building not found');
     }
     return this.floorsRepository.findPlansByBuildingId(buildingId);
+  }
+
+  /** 신규(0003): 건물이 없으면 404, 안내가 없으면 200 + 빈 목록(note/source/collectedAt 은 null). */
+  async findFloorInfoByBuildingId(buildingId: number): Promise<BuildingFloorInfoDto> {
+    if (!(await this.floorsRepository.buildingExists(buildingId))) {
+      throw new NotFoundException('Building not found');
+    }
+    return this.floorsRepository.findFloorInfoByBuildingId(buildingId);
   }
 }

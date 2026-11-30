@@ -147,6 +147,15 @@ jobs:
           echo "floor_plan=$n"
           test "$n" -eq 4
 
+      - name: Seed building floor info (학교 캠퍼스맵 층별 안내)
+        env:
+          PGPASSWORD: ci-ephemeral-postgres
+        run: |
+          psql -h localhost -U gnuspace -d gnu_space -v ON_ERROR_STOP=1 -f backend-nestjs/src/database/seeds/0002_building_floor_info_gajwa.sql
+          n=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(DISTINCT building_id) FROM building_floor_info;")
+          echo "floor_info_buildings=$n"
+          test "$n" -ge 30
+
       - name: Run e2e tests
         working-directory: backend-nestjs
         run: npm run test:e2e
@@ -229,7 +238,7 @@ jobs:
           test "$trigger" -eq 1
 
       - name: Baseline is idempotent
-        # 재실행 시 저널이 마이그레이션 수(0000, 0001, 0002 = 3건)로 유지되어야 한다 (중복 적용 없음).
+        # 재실행 시 저널이 마이그레이션 수(0000~0003 = 4건)로 유지되어야 한다 (중복 적용 없음).
         env:
           PGPASSWORD: ci-ephemeral-postgres
         run: |
@@ -238,5 +247,5 @@ jobs:
           journal=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM drizzle.__drizzle_migrations;")
           campus=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM campus;")
           echo "journal=$journal campus=$campus"
-          test "$journal" -eq 3
+          test "$journal" -eq 4
           test "$campus" -eq 1

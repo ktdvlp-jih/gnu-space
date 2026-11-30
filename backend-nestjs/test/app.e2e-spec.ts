@@ -405,6 +405,41 @@ describe('App (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/buildings/:id/floor-info — 층별 안내 (0003, 신규)', () => {
+    it('컴퓨터과학관(30동): 학교 캠퍼스맵 기준 층별 시설과 출처·수집일을 반환한다', async () => {
+      const id = await idOf(30);
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/${id}/floor-info`)
+        .expect(200);
+
+      expect(res.body.source).toBe('gnu-campusmap');
+      expect(res.body.collectedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(res.body.floors.map((f: { label: string }) => f.label)).toEqual(['1층', '2층', '3층', '4층']);
+      const f1 = res.body.floors[0];
+      expect(f1.items.some((i: string) => i.includes('학생상담센터'))).toBe(true);
+      expect(f1.floorMin).toBe(1);
+      expect(res.body.note).toContain('30동');
+    });
+
+    it('지하층은 음수 floorMin 으로 가장 먼저 정렬된다(학술정보관 4동)', async () => {
+      const id = await idOf(4);
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/${id}/floor-info`)
+        .expect(200);
+      const labels = res.body.floors.map((f: { label: string }) => f.label);
+      expect(labels[0]).toBe('지하1층');
+      expect(res.body.floors[0].floorMin).toBe(-1);
+    });
+
+    it('안내가 없는 건물은 200 + 빈 floors, 건물이 없으면 404, id 가 숫자가 아니면 400', async () => {
+      const id = await idOf(5); // 체육관 — 학교 안내에 층 정보 없음
+      const empty = await request(app.getHttpServer()).get(`/api/v1/buildings/${id}/floor-info`).expect(200);
+      expect(empty.body).toEqual({ note: null, floors: [], source: null, collectedAt: null });
+      await request(app.getHttpServer()).get('/api/v1/buildings/99999999/floor-info').expect(404);
+      await request(app.getHttpServer()).get('/api/v1/buildings/abc/floor-info').expect(400);
+    });
+  });
+
   describe('AI 엔드포인트 — 로그인 필요 (2026-11-30)', () => {
     const aiRoutes: [string, object][] = [
       ['/api/v1/ai/search/rag', { question: '도서관 어디야?' }],

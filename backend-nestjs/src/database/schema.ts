@@ -94,6 +94,22 @@ export const department = pgTable('department', {
     .defaultNow(),
 });
 
+/** 0003: 건물별 층 안내(층별 시설 목록). 출처: 학교 캠퍼스맵. */
+export const buildingFloorInfo = pgTable('building_floor_info', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  buildingId: bigint('building_id', { mode: 'number' })
+    .notNull()
+    .references(() => building.id, { onDelete: 'cascade' }),
+  kind: varchar('kind', { length: 10 }).notNull(),
+  floorLabel: varchar('floor_label', { length: 60 }).notNull(),
+  floorMin: integer('floor_min'),
+  floorMax: integer('floor_max'),
+  items: jsonb('items').notNull(),
+  note: text('note'),
+  source: varchar('source', { length: 60 }).notNull(),
+  collectedAt: text('collected_at').notNull(),
+});
+
 /** 0002: 층별 벡터 도식. floor_map(이미지 경로, 기존 API 계약)과 별개다. */
 export const floorPlan = pgTable('floor_plan', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
