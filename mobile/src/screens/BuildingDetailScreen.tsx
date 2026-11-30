@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {NAVER_PANORAMA_ENABLED} from '../config/naver';
-import {useBuilding} from '../hooks/useBuildings';
+import {FloorInfoSection} from '../components/FloorInfoSection';
+import {useBuilding, useFloorInfo} from '../hooks/useBuildings';
 import type {RootStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BuildingDetail'>;
@@ -17,6 +18,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'BuildingDetail'>;
 export function BuildingDetailScreen({route, navigation}: Props) {
   const {buildingId} = route.params;
   const {data: building, isLoading, isError, refetch} = useBuilding(buildingId);
+  const {data: floorInfo} = useFloorInfo(buildingId);
 
   if (isLoading) {
     return (
@@ -76,6 +78,8 @@ export function BuildingDetailScreen({route, navigation}: Props) {
           </View>
         ))
       )}
+
+      <FloorInfoSection info={floorInfo} />
 
       <TouchableOpacity
         className="mt-6 bg-[#0066cc] p-3.5 rounded-lg items-center"

@@ -3,6 +3,7 @@ import type {
   BuildingDetail,
   BuildingSummary,
   FloorMap,
+  BuildingFloorInfo,
   ContainingBuilding,
   FloorPlan,
   NearbyBuilding,
@@ -43,6 +44,13 @@ export async function fetchContainingBuildings(
   const {data} = await apiClient.get<ContainingBuilding[]>(
     '/api/v1/buildings/containing',
     {params: {lat, lon}},
+  );
+  return data;
+}
+
+export async function fetchFloorInfo(buildingId: number): Promise<BuildingFloorInfo> {
+  const {data} = await apiClient.get<BuildingFloorInfo>(
+    `/api/v1/buildings/${buildingId}/floor-info`,
   );
   return data;
 }

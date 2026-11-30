@@ -37,6 +37,21 @@ export interface ContainingBuilding extends NearbyBuilding {
   footprintSource: string | null;
 }
 
+/** GET /api/v1/buildings/{id}/floor-info — 층마다 어떤 시설이 있는지(출처: 학교 캠퍼스맵) */
+export interface FloorInfoRow {
+  label: string;
+  floorMin: number | null;
+  floorMax: number | null;
+  items: string[];
+}
+
+export interface BuildingFloorInfo {
+  note: string | null;
+  floors: FloorInfoRow[];
+  source: string | null;
+  collectedAt: string | null;
+}
+
 export type PlanRoomType =
   | 'classroom'
   | 'lab'
