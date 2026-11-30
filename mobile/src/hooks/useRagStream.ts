@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {RagStreamHandle, streamRag} from '../api/ragStream';
+import {signOut} from '../auth/session';
 
 export type RagStreamStatus = 'idle' | 'streaming' | 'done' | 'error';
 
@@ -37,8 +38,15 @@ export function useRagStream() {
         onSources: sources => setState(s => ({...s, sources})),
         onToken: text => setState(s => ({...s, answer: s.answer + text})),
         onDone: () => setState(s => ({...s, status: 'done'})),
-        onError: message =>
-          setState(s => ({...s, status: 'error', error: message})),
+        onError: (message, status) => {
+          if (status === 401) {
+            // 토큰 만료·무효 — 로그아웃해 로그인 화면으로 돌려보낸다
+            signOut();
+            setState({...IDLE});
+            return;
+          }
+          setState(s => ({...s, status: 'error', error: message}));
+        },
       });
     },
     [cancel],

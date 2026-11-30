@@ -1,7 +1,9 @@
 import {streamRag} from '../src/api/ragStream';
 
+let mockToken: string | null = null;
 jest.mock('../src/api/client', () => ({
   apiClient: {defaults: {baseURL: 'http://test'}},
+  getAuthToken: () => mockToken,
 }));
 
 /** RN XHR 증분 수신을 흉내 내는 가짜. responseText 는 누적된다. */
@@ -23,7 +25,10 @@ class FakeXhr {
   open(_m: string, url: string) {
     this.url = url;
   }
-  setRequestHeader() {}
+  headers: Record<string, string> = {};
+  setRequestHeader(k: string, v: string) {
+    this.headers[k] = v;
+  }
   send(body: string) {
     this.sent = body;
   }
@@ -39,6 +44,7 @@ class FakeXhr {
 }
 
 beforeEach(() => {
+  mockToken = null;
   (globalThis as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = FakeXhr;
 });
 
@@ -99,7 +105,7 @@ describe('streamRag', () => {
     x.status = 502;
     x.responseText = '{"status":502,"message":"AI 서비스에 연결할 수 없습니다."}';
     x.onload?.();
-    expect(h.onError).toHaveBeenCalledWith('AI 서비스에 연결할 수 없습니다.');
+    expect(h.onError).toHaveBeenCalledWith('AI 서비스에 연결할 수 없습니다.', 502);
   });
 
   it('네트워크 오류·timeout 은 각각 한 번만 오류를 알린다', () => {
@@ -119,5 +125,23 @@ describe('streamRag', () => {
     expect(FakeXhr.last.aborted).toBe(true);
     expect(h.onToken).not.toHaveBeenCalled();
     expect(h.onError).not.toHaveBeenCalled();
+  });
+
+  it('토큰이 있으면 Authorization 헤더를 보내고, 없으면 보내지 않는다', () => {
+    streamRag('q', handlers());
+    expect(FakeXhr.last.headers.Authorization).toBeUndefined();
+    mockToken = 'tok';
+    streamRag('q', handlers());
+    expect(FakeXhr.last.headers.Authorization).toBe('Bearer tok');
+  });
+
+  it('401 은 상태코드와 함께 전달한다(화면이 로그인으로 돌아가는 근거)', () => {
+    const h = handlers();
+    streamRag('q', h);
+    const x = FakeXhr.last;
+    x.status = 401;
+    x.responseText = '{"status":401,"message":"유효하지 않은 토큰입니다."}';
+    x.onload?.();
+    expect(h.onError).toHaveBeenCalledWith('유효하지 않은 토큰입니다.', 401);
   });
 });

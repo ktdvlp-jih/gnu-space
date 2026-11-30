@@ -1,4 +1,4 @@
-import {apiClient} from './client';
+import {apiClient, getAuthToken} from './client';
 import {SseParser} from './sse/parseSse';
 
 /**
@@ -20,7 +20,7 @@ export interface RagStreamHandlers {
   onToken: (text: string) => void;
   onDone: () => void;
   /** 네트워크·HTTP·서버 이벤트 오류를 한 곳으로 모은다. abort 는 호출되지 않는다. */
-  onError: (message: string) => void;
+  onError: (message: string, status?: number) => void;
 }
 
 export interface RagStreamHandle {
@@ -88,6 +88,11 @@ export function streamRag(
   xhr.open('POST', `${apiClient.defaults.baseURL}/api/v1/ai/search/rag/stream`);
   xhr.setRequestHeader('Content-Type', 'application/json');
   xhr.setRequestHeader('Accept', 'text/event-stream');
+  // /api/v1/ai/* 는 로그인이 필요하다. Axios 와 같은 토큰을 보낸다.
+  const token = getAuthToken();
+  if (token) {
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+  }
   xhr.timeout = STREAM_TIMEOUT_MS;
 
   // onprogress 를 지정해야 RN 이 증분 이벤트를 켠다.
@@ -107,7 +112,8 @@ export function streamRag(
       } catch {
         // JSON 이 아니면 기본 메시지를 쓴다
       }
-      finish(() => handlers.onError(message));
+      const status = xhr.status;
+      finish(() => handlers.onError(message, status));
     }
   };
   xhr.onerror = () => finish(() => handlers.onError('네트워크 오류'));

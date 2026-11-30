@@ -14,7 +14,15 @@ export const apiClient = axios.create({
   headers: {'Content-Type': 'application/json'},
 });
 
+let currentToken: string | null = null;
+
+/** 스트림(XHR)처럼 Axios 를 거치지 않는 요청이 같은 토큰을 쓰도록 조회한다 */
+export function getAuthToken(): string | null {
+  return currentToken;
+}
+
 export function setAuthToken(token: string | null) {
+  currentToken = token;
   if (token) {
     apiClient.defaults.headers.common.Authorization = `Bearer ${token}`;
   } else {
