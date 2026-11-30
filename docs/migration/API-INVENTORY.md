@@ -426,4 +426,6 @@ JSON 키 순서는 `Map.of()` 사용으로 **고정되지 않는다**(실제 캡
 | 응답 | 200, 좌표를 외곽(footprint)에 포함하는 건물 배열(`id,name,latitude,longitude,college,distanceMeters,footprintSource`). 없으면 `[]`(404 아님) |
 | 정렬 | 건물 위치점까지 거리 오름차순, 같으면 id |
 | 인증 | 공개(`@Public()`) — `/buildings/**` 와 동일 |
+
+> `/api/v1/ai/*` 는 신규 경로이며 **로그인 필요**(Bearer JWT, 2026-11-30). 무토큰·잘못된 토큰 401.
 | 주의 | `footprintSource='approx-buffer-20m'` 이면 점 주변 20m **근사** 외곽이다(실제 도면 아님) |

@@ -684,3 +684,11 @@ postgres 는 공식 이미지가 `chown`/`gosu` 를 쓰므로 `cap_drop` 을 적
 - 모바일 `.env` 의 API 주소는 LAN IP 이므로, 시뮬레이터/실기기 검증 시 백엔드가 LAN 에서 접근 가능해야 한다.
 - `.specstory`·`.idea` 는 force push 로 전체 이력에서 제거했다(사용자 승인).
 - P10(Spring 제거)은 **마지막 단계로 보류** 중이다.
+
+---
+
+## 16. 2026-11-30 — 개발 DB 마이그레이션 적용과 AI 로그인
+
+- **개발 DB(`localhost:5432/gnu_space`)에 `0001_building_footprint` 적용**(사용자 승인: "로컬이니 적용"). 적용 전후 건수 동일(building 58, alias 77, dept 12, floor 3, doc 58, flyway 2) — 데이터 변경 없음. drizzle 저널 1→2건, footprint 58건 채움(`approx-buffer-20m`, 평균 약 1249㎡), NULL 0건. 적용 후 개발 DB 로 e2e 38건 전부 통과.
+- **AI 엔드포인트 로그인 필요**로 전환(SECURITY.md §7). 사용자별 계정이 아닌 공용 계정이라는 한계를 문서화했다.
+- CI: 0001 추가로 migration-smoke 기대값이 어긋나 한 번 실패했으나(인덱스 16→17, 저널 1→2) 수정 후 통과.

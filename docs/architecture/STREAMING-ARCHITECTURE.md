@@ -30,7 +30,7 @@ event: error     data: {"message":"..."}
 1. **React Native 0.86 에서는 fetch 스트리밍을 쓰지 않는다.** RN 의 fetch 는 whatwg-fetch(XHR 기반)라 `response.body`(ReadableStream)가 없다. `node_modules/react-native/Libraries/Network` 에 `ReadableStream`·`textStreaming` 이 없음을 소스로 확인했다 **[확인]**. 반면 XHR 은 `onprogress` 를 지정하면 증분 수신(`incrementalUpdates`)을 켠다. 그래서 추가 의존성 없이 XHR 로 구현했다. (CLAUDE.md §2 의 "Fetch 기반"은 *검증 후 사용*이라는 조건이 붙어 있었고, 검증 결과 fetch 는 이 런타임에서 불가하다. `ky`·`react-native-sse` 는 도입하지 않았다.)
 2. **전송을 ASCII 로 한정한다.** FastAPI 가 JSON 을 `\uXXXX` 로 이스케이프해 보낸다. RN 의 증분 수신은 청크마다 UTF-8 을 디코딩하므로, 청크 경계가 한글(3바이트) 중간에 걸리면 글자가 깨질 수 있다. ASCII 만 보내면 원천적으로 발생하지 않는다.
 3. **자동 재연결·재시도를 하지 않는다.** OpenAI 비용이 드는 비멱등 요청이다. 끊기면 사용자가 다시 질문한다. SSE `id`/`Last-Event-ID` 재개도 지원하지 않는다.
-4. **인증은 기존과 같다(`@Public()`).** 모바일 로그인 UI 가 생기면 함께 재검토한다.
+4. **로그인이 필요하다(2026-11-30).** Guard 가 먼저 실행되어 무토큰은 SSE 가 아닌 JSON 401 이다. XHR 이 `Authorization` 을 보내고, 401 이면 앱이 로그아웃해 로그인 화면으로 돌아간다.
 
 ## 검증 결과
 

@@ -34,10 +34,28 @@ check building_id "$API/api/v1/buildings/$bid"
 check floors "$API/api/v1/buildings/$bid/floors"
 check swagger "$API/swagger-ui/index.html"
 
+echo "=== 로그인 (AI 호출에 필요) ==="
+USER_NAME="${SMOKE_USER:-mobile}"
+USER_PASS="${SMOKE_PASS:-mobile123}"   # 개발 기본 계정. 운영 해시를 쓰는 환경에서는 SMOKE_USER/SMOKE_PASS 로 지정
+login_code=$(curl -s -o /tmp/gnu-login.json -w '%{http_code}' \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$USER_NAME\",\"password\":\"$USER_PASS\"}" \
+  "$API/api/v1/auth/login")
+TOKEN=""
+if [[ "$login_code" == "200" ]]; then
+  TOKEN=$(python3 -c "import json; print(json.load(open('/tmp/gnu-login.json'))['accessToken'])")
+  echo "OK  login ($login_code)"
+else
+  echo "FAIL login ($login_code)"
+  fail=1
+fi
+noauth=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"question":"x"}' "$API/api/v1/ai/search/rag")
+[[ "$noauth" == "401" ]] && echo "OK  ai_requires_login (401)" || { echo "FAIL ai_requires_login (got $noauth, want 401)"; fail=1; }
+
 echo "=== AI (모바일 경로: NestJS $API/api/v1/ai/*) — FastAPI $AI 는 내부 서비스 ==="
 check ai_health "$AI/health"
 rag_code=$(curl -s -o /tmp/gnu-rag.json -w '%{http_code}' \
-  -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" \
   -d '{"question":"도서관 어디야?"}' \
   "$API/api/v1/ai/search/rag")
 if [[ "$rag_code" == "200" ]]; then
@@ -47,7 +65,7 @@ else
   fail=1
 fi
 vis_code=$(curl -s -o /tmp/gnu-vis.json -w '%{http_code}' \
-  -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" \
   -d '{"image_base64":"dGVzdA=="}' \
   "$API/api/v1/ai/vision/building")
 if [[ "$vis_code" == "200" ]]; then
@@ -57,16 +75,6 @@ else
   fail=1
 fi
 
-login_code=$(curl -s -o /tmp/gnu-login.json -w '%{http_code}' \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"mobile","password":"mobile123"}' \
-  "$API/api/v1/auth/login")
-if [[ "$login_code" == "200" ]]; then
-  echo "OK  login ($login_code)"
-else
-  echo "FAIL login ($login_code)"
-  fail=1
-fi
 
 echo "=== 요약 ==="
 if [[ "$fail" -eq 0 ]]; then

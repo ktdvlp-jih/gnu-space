@@ -7,7 +7,7 @@
 
 | 모듈 | 경로 | 내용 |
 |---|---|---|
-| Auth | `modules/auth` | `POST /api/v1/auth/login`(JWT HS256, 24h). 기본 차단 Guard + `@Public()` |
+| Auth | `modules/auth` | `POST /api/v1/auth/login`(JWT HS256, 24h). 기본 차단 Guard + `@Public()`(건물 조회·로그인·헬스만 공개). **AI 엔드포인트는 로그인 필요** |
 | Buildings | `modules/buildings` | 목록·검색·상세·층별 지도 컨트롤러(`/api/v1/buildings/**`), Service/Repository |
 | Spatial | `modules/spatial` | PostGIS `ST_DWithin`(필터) + `ST_Distance(...,false)`(구면 거리, 단위 m) 전용 Repository |
 | Floors | `modules/floors` | 층별 지도 |
