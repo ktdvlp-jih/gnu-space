@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { asc, eq } from 'drizzle-orm';
 import { DATABASE, Database } from '../../database/database.module';
-import { building, floorMap } from '../../database/schema';
-import { FloorMapDto } from '../buildings/dto/building-response.dto';
+import { building, floorMap, floorPlan } from '../../database/schema';
+import { FloorMapDto, FloorPlanDto } from '../buildings/dto/building-response.dto';
 
 @Injectable()
 export class FloorsRepository {
@@ -33,5 +33,15 @@ export class FloorsRepository {
       .from(floorMap)
       .where(eq(floorMap.buildingId, buildingId))
       .orderBy(asc(floorMap.floor));
+  }
+
+  /** 신규(0002): 층 오름차순 도식. 컬럼을 명시한다(SELECT * 금지). */
+  async findPlansByBuildingId(buildingId: number): Promise<FloorPlanDto[]> {
+    const rows = await this.db
+      .select({ floor: floorPlan.floor, source: floorPlan.source, layout: floorPlan.layout })
+      .from(floorPlan)
+      .where(eq(floorPlan.buildingId, buildingId))
+      .orderBy(asc(floorPlan.floor));
+    return rows.map((r) => ({ ...r, layout: r.layout as Record<string, unknown> }));
   }
 }

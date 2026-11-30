@@ -94,6 +94,19 @@ export const department = pgTable('department', {
     .defaultNow(),
 });
 
+/** 0002: 층별 벡터 도식. floor_map(이미지 경로, 기존 API 계약)과 별개다. */
+export const floorPlan = pgTable('floor_plan', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  buildingId: bigint('building_id', { mode: 'number' })
+    .notNull()
+    .references(() => building.id, { onDelete: 'cascade' }),
+  floor: integer('floor').notNull(),
+  layout: jsonb('layout').notNull(),
+  source: varchar('source', { length: 60 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const floorMap = pgTable('floor_map', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   buildingId: bigint('building_id', { mode: 'number' })

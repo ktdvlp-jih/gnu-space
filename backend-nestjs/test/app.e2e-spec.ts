@@ -365,6 +365,46 @@ describe('App (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/buildings/:id/floor-plans — 층별 도식 (0002, 신규)', () => {
+    it('컴퓨터과학관(30동)은 1~4층 도식을 층 오름차순으로 반환한다', async () => {
+      const id = await idOf(30);
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/${id}/floor-plans`)
+        .expect(200);
+
+      expect(res.body.map((p: { floor: number }) => p.floor)).toEqual([1, 2, 3, 4]);
+      const f4 = res.body[3];
+      expect(f4.layout.kind).toBe('schematic');
+      const ids = f4.layout.rooms.map((r: { id: string }) => r.id);
+      // 현재 DB(department)에 있는 호실이 4층 도식에 있어야 한다
+      expect(ids).toEqual(expect.arrayContaining(['408', '415']));
+      // 모든 방에 출처와 신뢰도가 있다(근거 없는 정보를 구분하기 위함)
+      for (const r of f4.layout.rooms) {
+        expect(typeof r.source).toBe('string');
+        expect(['high', 'medium', 'low']).toContain(r.confidence);
+      }
+    });
+
+    it('도식이 없는 건물은 200 + 빈 배열이다', async () => {
+      const id = await idOf(2); // 도서관 — 도식 미등록
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/buildings/${id}/floor-plans`)
+        .expect(200);
+      expect(res.body).toEqual([]);
+    });
+
+    it('없는 건물은 404, 숫자가 아닌 id 는 400 이다', async () => {
+      await request(app.getHttpServer()).get('/api/v1/buildings/99999999/floor-plans').expect(404);
+      await request(app.getHttpServer()).get('/api/v1/buildings/abc/floor-plans').expect(400);
+    });
+
+    it('기존 /floors 계약은 변하지 않는다(floor_map 은 그대로 3·4층)', async () => {
+      const id = await idOf(30);
+      const res = await request(app.getHttpServer()).get(`/api/v1/buildings/${id}/floors`).expect(200);
+      expect(res.body.map((f: { floor: number }) => f.floor)).toEqual([3, 4]);
+    });
+  });
+
   describe('AI 엔드포인트 — 로그인 필요 (2026-11-30)', () => {
     const aiRoutes: [string, object][] = [
       ['/api/v1/ai/search/rag', { question: '도서관 어디야?' }],

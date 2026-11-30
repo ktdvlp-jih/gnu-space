@@ -137,6 +137,16 @@ jobs:
           echo "building=$count"
           test "$count" -eq 58
 
+      - name: Seed floor plan sample (30동 도식)
+        # 마이그레이션 시점에는 건물이 없으므로, 레거시 데이터 적재 뒤에 시드한다(멱등).
+        env:
+          PGPASSWORD: ci-ephemeral-postgres
+        run: |
+          psql -h localhost -U gnuspace -d gnu_space -v ON_ERROR_STOP=1 -f backend-nestjs/src/database/seeds/0001_floor_plan_sample_30.sql
+          n=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM floor_plan;")
+          echo "floor_plan=$n"
+          test "$n" -eq 4
+
       - name: Run e2e tests
         working-directory: backend-nestjs
         run: npm run test:e2e
@@ -219,7 +229,7 @@ jobs:
           test "$trigger" -eq 1
 
       - name: Baseline is idempotent
-        # 재실행 시 저널이 마이그레이션 수(0000, 0001 = 2건)로 유지되어야 한다 (중복 적용 없음).
+        # 재실행 시 저널이 마이그레이션 수(0000, 0001, 0002 = 3건)로 유지되어야 한다 (중복 적용 없음).
         env:
           PGPASSWORD: ci-ephemeral-postgres
         run: |
@@ -228,5 +238,5 @@ jobs:
           journal=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM drizzle.__drizzle_migrations;")
           campus=$(psql -h localhost -U gnuspace -d gnu_space -t -A -c "SELECT count(*) FROM campus;")
           echo "journal=$journal campus=$campus"
-          test "$journal" -eq 2
+          test "$journal" -eq 3
           test "$campus" -eq 1

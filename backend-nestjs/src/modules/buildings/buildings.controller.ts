@@ -7,6 +7,7 @@ import { BuildingsService } from './buildings.service';
 import {
   BuildingDetailDto,
   ContainingBuildingDto,
+  FloorPlanDto,
   BuildingSummaryDto,
   FloorMapDto,
   NearbyBuildingDto,
@@ -76,6 +77,16 @@ export class BuildingsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<BuildingDetailDto> {
     return this.buildingsService.findById(id);
+  }
+
+  @Public()
+  @Get(':id/floor-plans')
+  @ApiOperation({
+    summary: '층별 도식 (신규) — 방 목록과 종류·출처·신뢰도',
+    description: '도식의 위치·크기는 실제 배치가 아닐 수 있다. 도식이 없으면 빈 배열, 건물이 없으면 404.',
+  })
+  floorPlans(@Param('id', ParseIntPipe) id: number): Promise<FloorPlanDto[]> {
+    return this.floorsService.findPlansByBuildingId(id);
   }
 
   @Public()

@@ -45,6 +45,16 @@ export class ContainingBuildingDto extends NearbyBuildingDto {
   @ApiProperty({ nullable: true }) footprintSource!: string | null;
 }
 
+/**
+ * 신규(0002): 층별 도식. layout 은 스키마 v1 JSON(rooms[] 등)이며 서버는 내용을 검증하지 않고 그대로 전달한다.
+ * 도식의 방 위치·크기는 실제 배치가 아닐 수 있다(layout.note / rooms[].source·confidence 참고).
+ */
+export class FloorPlanDto {
+  @ApiProperty() floor!: number;
+  @ApiProperty() source!: string;
+  @ApiProperty({ type: 'object', additionalProperties: true }) layout!: Record<string, unknown>;
+}
+
 /** 기존 Spring FloorMapResponse */
 export class FloorMapDto {
   @ApiProperty() id!: number;
