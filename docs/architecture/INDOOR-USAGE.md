@@ -42,3 +42,7 @@
 - **실내 파노라마(실내 거리뷰): API 근거 없음 [확인: 공식 문서].** 파노라마 클래스의 `PanoramaOptions`/`PanoramaLocation`/`PanoramaPov` 어디에도 실내·층 속성이 없고, 위치 정보에는 도로명(`title`)·주소·촬영 좌표·촬영일이 있다. 서비스 설명도 "거리뷰, 항공뷰"다([파노라마 클래스](https://navermaps.github.io/maps.js.ncp/docs/naver.maps.Panorama.html)).
 - **실내지도(도면형 지도 유형): 문서에 존재 [확인: [Maps 개요](https://guide.ncloud-docs.com/docs/maps-overview) 의 지도 유형 목록].** 다만 가좌캠퍼스 건물이 포함되는지, API 로 층별 도면을 받을 수 있는지는 **[미확인]**(키로 확인 필요). 파노라마와는 별개 기능이다.
 - **결론/방향:** 건물 내부는 (1) 직접 그리는 도면(`floor_map.layout_data` JSON + SVG 렌더링) 을 기본으로 하고, (2) 네이버 실내지도·학교 VR 투어 실내 장면은 확인·허락되면 보강한다.
+
+## 2026-11-30 — 층별 도식 구현
+
+건물 내부 안내의 1단계(층별 도면 + 호실 연결)를 **직접 그린 도식**으로 구현했다. 30동 샘플 1~4층, 호실을 누르면 해당 층·방이 강조된다. 도식은 실제 배치가 아니며 출처·신뢰도를 표시한다. 자세한 내용은 [FLOOR-PLAN.md](FLOOR-PLAN.md).

@@ -290,3 +290,12 @@ rank | version | description     | type | success | installed_on
 | Spring 호환 | `ddl-auto: validate` 는 엔티티 매핑 컬럼만 검사하므로 추가 컬럼은 무해 **[확인: 설정]**. Flyway 이력 변경 없음 |
 | 검증 | 일회용 DB 에서 백필·트리거 INSERT·위치 UPDATE 추종·survey 보존·NULL 0건 확인 **[확인]**. **개발/운영 DB 에는 적용하지 않았다**(DB 쓰기는 사전 승인 사항) |
 | 계획 | `ST_Covers` 가 `idx_building_footprint` 의 Index Scan 을 쓴다(4행 DB 의 EXPLAIN **[확인]**, 58행 규모의 성능 측정은 **[미실행]**) |
+
+## 0002_floor_plan (2026-11-30, 가산 마이그레이션)
+
+| 항목 | 내용 |
+|---|---|
+| 테이블 | `floor_plan(id, building_id FK→building ON DELETE CASCADE, floor, layout JSONB, source, created_at, updated_at)`, UNIQUE(building_id, floor), 인덱스 `idx_floor_plan_building` |
+| 기존 영향 | 없음(`floor_map` 불변). 재실행 안전(IF NOT EXISTS) |
+| 시드 | `seeds/0001_floor_plan_sample_30.sql` — 30동 1~4층, 멱등 |
+| 적용 | 로컬 개발 DB 에 적용·시드(사용자 승인: "로컬이니 적용"), 적용 전후 기존 건수 동일 확인 |

@@ -7,7 +7,7 @@
 | 영역 | 문서 |
 |---|---|
 | 시스템 | [SYSTEM-ARCHITECTURE](architecture/SYSTEM-ARCHITECTURE.md) · [BACKEND](architecture/BACKEND-ARCHITECTURE.md) · [AI](architecture/AI-ARCHITECTURE.md) · [MOBILE](architecture/MOBILE-ARCHITECTURE.md) |
-| 기능 설계 | [STREAMING](architecture/STREAMING-ARCHITECTURE.md) · [CAMERA-AR 생명주기](architecture/CAMERA-AR-LIFECYCLE.md) · [가상 현장 AR](architecture/VIRTUAL-SITE.md) · [실내 사용 가능성](architecture/INDOOR-USAGE.md) |
+| 기능 설계 | [STREAMING](architecture/STREAMING-ARCHITECTURE.md) · [CAMERA-AR 생명주기](architecture/CAMERA-AR-LIFECYCLE.md) · [가상 현장 AR](architecture/VIRTUAL-SITE.md) · [실내 사용 가능성](architecture/INDOOR-USAGE.md) · [층별 도식](architecture/FLOOR-PLAN.md) |
 | 개발 | [LOCAL-SETUP](development/LOCAL-SETUP.md) · [TECH-STACK](development/TECH-STACK.md) · [TESTING](development/TESTING.md) · [SECURITY](development/SECURITY.md) · [AGENT-SKILLS](development/AGENT-SKILLS.md) |
 | 배포 | [DEPLOYMENT](deployment/DEPLOYMENT.md) |
 | 이전(Spring→NestJS) | [MIGRATION-PLAN](migration/MIGRATION-PLAN.md) · [API-INVENTORY](migration/API-INVENTORY.md) · [DATABASE-INVENTORY](migration/DATABASE-INVENTORY.md) · [INITIAL-AUDIT](migration/INITIAL-AUDIT.md) |
