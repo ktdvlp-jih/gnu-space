@@ -54,9 +54,20 @@ export function BuildingDetailScreen({route, navigation}: Props) {
       ) : (
         building.departments.map(d => (
           <View key={d.id} className="py-2.5 border-b-[0.5px] border-b-[#eee]">
-            <Text className="text-[14px] text-[#222]">
-              {building.legacyBuildNum}동 {d.roomNumber}호 {d.deptName}
-            </Text>
+            <TouchableOpacity
+              disabled={d.roomNumber == null}
+              accessibilityRole="button"
+              onPress={() =>
+                navigation.navigate('FloorPlan', {
+                  buildingId,
+                  roomNumber: d.roomNumber ?? undefined,
+                })
+              }>
+              <Text className="text-[14px] text-[#222]">
+                {building.legacyBuildNum}동 {d.roomNumber}호 {d.deptName}
+                {d.roomNumber != null ? '  ›' : ''}
+              </Text>
+            </TouchableOpacity>
             {d.webPage ? (
               <TouchableOpacity onPress={() => Linking.openURL(d.webPage!)}>
                 <Text className="text-[#0066cc] mt-1 text-[13px]">홈페이지</Text>
@@ -70,6 +81,12 @@ export function BuildingDetailScreen({route, navigation}: Props) {
         className="mt-6 bg-[#0066cc] p-3.5 rounded-lg items-center"
         onPress={() => navigation.navigate('FloorMap', {buildingId})}>
         <Text className="text-white font-semibold text-[16px]">층별 내부 지도</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        className="mt-3 bg-[#0066cc] p-3.5 rounded-lg items-center"
+        onPress={() => navigation.navigate('FloorPlan', {buildingId})}>
+        <Text className="text-white font-semibold text-[16px]">층별 도식 보기</Text>
       </TouchableOpacity>
 
       {NAVER_PANORAMA_ENABLED ? (

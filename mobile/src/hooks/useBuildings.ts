@@ -4,6 +4,7 @@ import {
   fetchBuildings,
   fetchContainingBuildings,
   fetchFloorMaps,
+  fetchFloorPlans,
   fetchNearbyBuildings,
   searchBuildings,
 } from '../api/buildings';
@@ -65,5 +66,14 @@ export function useFloorMaps(buildingId: number) {
     queryKey: ['buildings', buildingId, 'floors'],
     queryFn: () => fetchFloorMaps(buildingId),
     enabled: buildingId > 0,
+  });
+}
+
+/** 층별 도식. 서버가 구버전이라 엔드포인트가 없으면 조용히 실패하고 빈 상태로 취급한다. */
+export function useFloorPlans(buildingId: number) {
+  return useQuery({
+    queryKey: ['buildings', buildingId, 'floor-plans'],
+    queryFn: () => fetchFloorPlans(buildingId),
+    retry: false,
   });
 }

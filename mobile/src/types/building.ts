@@ -37,6 +37,47 @@ export interface ContainingBuilding extends NearbyBuilding {
   footprintSource: string | null;
 }
 
+export type PlanRoomType =
+  | 'classroom'
+  | 'lab'
+  | 'office'
+  | 'study'
+  | 'service'
+  | 'stairs';
+
+export type PlanConfidence = 'high' | 'medium' | 'low';
+
+/** 층별 도식의 방(스키마 v1). x/y/w/h 는 도식용 값이며 실제 배치가 아닐 수 있다. */
+export interface PlanRoom {
+  id: string;
+  label: string;
+  type: PlanRoomType;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  detail: string;
+  /** 근거 자료(db / legacy-app-2018 / namu-wiki / 학교 안내 …) */
+  source: string;
+  confidence: PlanConfidence;
+}
+
+export interface PlanLayout {
+  version: number;
+  kind: 'schematic' | string;
+  size: {w: number; h: number};
+  corridor?: {x: number; y: number; w: number; h: number};
+  note?: string;
+  rooms: PlanRoom[];
+}
+
+/** GET /api/v1/buildings/{id}/floor-plans */
+export interface FloorPlan {
+  floor: number;
+  source: string;
+  layout: PlanLayout;
+}
+
 export interface FloorMap {
   id: number;
   floor: number;
