@@ -22,5 +22,5 @@
 
 - **실기기에서는 localhost 를 쓸 수 없다.** `mobile/.env` 의 `API_BASE_URL` 을 PC 의 LAN IP 로 둔다(같은 Wi-Fi). 로컬 nginx/백엔드가 LAN 에서 접근 가능해야 한다(compose 는 기본 `127.0.0.1` 바인드).
 - 테스트: `cd mobile && npm test`(Jest + `@react-native/jest-preset@0.86.0`, 네이티브 모듈 mock 은 `jest.setup.js`, CSS 는 `__mocks__/styleMock.js`).
-- **AI 검색은 로그인이 필요하다.** AI 탭이 토큰 없을 때 로그인 폼을 보여 준다. 토큰은 메모리에만 있다(앱 재시작 시 재로그인). 다른 화면(지도·검색·상세·AR)은 로그인 없이 쓴다.
+- **AI 검색은 로그인이 필요하다.** AI 탭이 토큰 없을 때 로그인 폼을 보여 준다. 토큰은 보안 저장소(Keychain/Keystore)에 저장되어 앱을 다시 켜도 만료 전까지 유지된다. 다른 화면(지도·검색·상세·AR)은 로그인 없이 쓴다.
 - 층별 지도 데이터는 3행뿐이고 `map_path` 가 `"TODO"` 라 실제 이미지가 없다.

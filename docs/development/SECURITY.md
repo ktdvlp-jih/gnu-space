@@ -91,6 +91,6 @@ cd backend-nestjs && node -e "console.log(require('bcryptjs').hashSync(process.a
 | 4 | 스모크 스크립트에 로그인과 "무토큰 401" 점검 추가 | 완료 **[확인]** (실제 compose+nginx 전체 통과) |
 
 **알려진 한계**
-- 토큰은 **메모리에만** 둔다(앱을 다시 켜면 재로그인). 평문 AsyncStorage 에는 저장하지 않는다. 영구 저장은 Keychain/Keystore 라이브러리 도입(네이티브 의존성, 승인 필요) 후 한다.
+- 토큰은 **보안 저장소(iOS Keychain / Android Keystore, `react-native-keychain` 11.0.0)에 영구 저장**한다(2026-11-30 승인). 앱을 다시 켜면 만료되지 않은 토큰을 복원한다. 평문 AsyncStorage 에는 저장하지 않는다. 저장하는 것은 토큰뿐이며 비밀번호는 저장하지 않는다. iOS 는 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`(잠금 해제 시에만, 백업·다른 기기로 이전 안 됨), Android 는 `allowBackup=false`. 만료·읽을 수 없는 토큰은 복원하지 않고 지운다. 로그아웃·401 은 저장소도 비운다.
 - 토큰 만료(24h) 시 스트림은 401 로 로그인 화면으로 돌아가지만, 비스트림 호출(`searchRag`/`visionBuilding`)의 401 처리는 아직 화면에 연결하지 않았다(현재 화면은 스트림만 사용).
 - 로그인 시도는 nginx 에서 IP 당 분당 5회로 제한된다.

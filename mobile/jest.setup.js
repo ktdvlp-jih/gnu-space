@@ -32,3 +32,20 @@ jest.mock('@react-native-community/geolocation', () => ({
   watchPosition: jest.fn(() => 1),
   clearWatch: jest.fn(),
 }));
+
+// 보안 저장소(네이티브)는 Jest 에서 메모리 맵으로 대체한다.
+jest.mock('react-native-keychain', () => {
+  let stored = null;
+  return {
+    ACCESSIBLE: {WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'AccessibleWhenUnlockedThisDeviceOnly'},
+    setGenericPassword: jest.fn(async (username, password) => {
+      stored = {username, password};
+      return {service: 'x', storage: 'mock'};
+    }),
+    getGenericPassword: jest.fn(async () => (stored ? {...stored, service: 'x', storage: 'mock'} : false)),
+    resetGenericPassword: jest.fn(async () => {
+      stored = null;
+      return true;
+    }),
+  };
+});
