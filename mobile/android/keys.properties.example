@@ -1,0 +1,4 @@
+# 복사해서 android/keys.properties 로 만들고 값을 채운다. (keys.properties 는 .gitignore 대상이라 커밋되지 않는다)
+# 값 뒤에 공백·따옴표를 붙이지 않는다.
+GOOGLE_MAPS_API_KEY=
+NAVER_MAPS_CLIENT_ID=

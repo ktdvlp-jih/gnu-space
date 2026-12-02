@@ -72,6 +72,15 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// 비밀 키는 커밋되지 않는 android/keys.properties 에서 읽는다(없으면 gradle 프로젝트 속성, 그것도 없으면 빈 값).
+// 예: GOOGLE_MAPS_API_KEY=..., NAVER_MAPS_CLIENT_ID=...  (android/keys.properties.example 참고)
+def keysFile = rootProject.file("keys.properties")
+def keys = new Properties()
+if (keysFile.exists()) {
+    keysFile.withInputStream { keys.load(it) }
+}
+def keyOf = { String name -> (project.findProperty(name) ?: keys.getProperty(name) ?: "").toString().trim() }
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -87,7 +96,9 @@ android {
         // 로컬 HTTP(에뮬→PC) 허용. Maps 키는 로컬에선 빈 값 가능.
         manifestPlaceholders = [
             usesCleartextTraffic: "true",
-            GOOGLE_MAPS_API_KEY: (project.findProperty("GOOGLE_MAPS_API_KEY") ?: "")
+            GOOGLE_MAPS_API_KEY: keyOf("GOOGLE_MAPS_API_KEY"),
+            // 네이버 지도 SDK 인증 키(NCP Maps Client ID). android/keys.properties 의 NAVER_MAPS_CLIENT_ID (커밋 금지)
+            NAVER_MAPS_CLIENT_ID: keyOf("NAVER_MAPS_CLIENT_ID")
         ]
     }
     signingConfigs {

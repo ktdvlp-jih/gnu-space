@@ -21,6 +21,8 @@
       <meta-data
         android:name="com.google.android.geo.API_KEY"
         android:value="${GOOGLE_MAPS_API_KEY}" />
+      <!-- 네이버 지도 SDK 인증 키(android/keys.properties 의 NAVER_MAPS_CLIENT_ID) -->
+      <meta-data android:name="com.naver.maps.map.NCP_KEY_ID" android:value="${NAVER_MAPS_CLIENT_ID}" />
       <!-- ARCore 는 선택 사항(미지원 기기에서도 앱 설치·실행 가능) -->
       <meta-data android:name="com.google.ar.core" android:value="optional" />
       <activity

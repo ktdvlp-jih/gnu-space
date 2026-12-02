@@ -73,3 +73,8 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# 네이티브 빌드 비밀값(네이버 지도 키 등)
+ios/Secrets.xcconfig
+android/gradle.properties.local
+android/keys.properties

@@ -54,3 +54,28 @@ jest.mock('react-native-keychain', () => {
     }),
   };
 });
+
+// 네이버 지도 네이티브 SDK(@mj-studio/react-native-naver-map)는 Jest 에서 로드할 수 없어 대체한다.
+jest.mock('@mj-studio/react-native-naver-map', () => {
+  const React = require('react');
+  const {View} = require('react-native');
+  return {
+    NaverMapView: React.forwardRef((props, ref) => {
+      React.useImperativeHandle(ref, () => ({animateCameraTo: jest.fn(), animateRegionTo: jest.fn()}));
+      return React.createElement(View, props, props.children);
+    }),
+    NaverMapMarkerOverlay: props => React.createElement(View, props),
+    NaverMapPathOverlay: props => React.createElement(View, props),
+    addNaverMapAuthFailureListener: jest.fn(() => ({remove: jest.fn()})),
+  };
+});
+
+// 블러(네이티브 뷰)는 Jest 에서 그릴 수 없어 빈 View 로 대체한다.
+jest.mock('@react-native-community/blur', () => {
+  const React = require('react');
+  const {View} = require('react-native');
+  return {BlurView: props => React.createElement(View, props)};
+});
+
+// 안전 영역 값(테스트에는 실제 화면이 없다) — 라이브러리가 제공하는 모의 구현
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);

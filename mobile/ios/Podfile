@@ -30,5 +30,14 @@ target 'GNUSmartCampus' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    # 비밀값(네이버 지도 키 등)은 커밋하지 않는 ios/Secrets.xcconfig 에서 읽는다.
+    # CocoaPods 가 만든 앱 타깃 xcconfig 에 선택적 include(#include?)를 덧붙인다(파일이 없으면 무시).
+    # pod install 을 다시 실행해도 이 post_install 이 같은 줄을 다시 넣는다.
+    include_line = '#include? "../../../Secrets.xcconfig"'
+    Dir.glob(File.join(installer.sandbox.root, 'Target Support Files', 'Pods-GNUSmartCampus', '*.xcconfig')).each do |path|
+      content = File.read(path)
+      File.write(path, content.rstrip + "\n" + include_line + "\n") unless content.include?(include_line)
+    end
   end
 end
