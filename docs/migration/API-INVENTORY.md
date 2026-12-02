@@ -439,3 +439,39 @@ JSON 키 순서는 `Map.of()` 사용으로 **고정되지 않는다**(실제 캡
 | 응답 | 200, `[{floor, source, layout}]` 층 오름차순. 도식이 없으면 `[]`, 건물이 없으면 404, id 가 숫자가 아니면 400 |
 | layout | 스키마 v1(FLOOR-PLAN.md). 위치·크기는 도식용 임의 값 |
 | 인증 | 공개(`@Public()`) |
+
+## 신규 엔드포인트(가산) — `GET /api/v1/routes`
+
+2026-12-02 추가. 기존 계약 변경 없음. 인증 없음(`@Public()`, 건물 조회와 동일). 설계·한계: [NAVIGATION-ROUTING](../architecture/NAVIGATION-ROUTING.md).
+
+| Query | 타입 | 검증 |
+|---|---|---|
+| `fromLat` | number, 필수 | -90 ~ 90 |
+| `fromLon` | number, 필수 | -180 ~ 180 |
+| `toBuildingId` | integer, 필수 | 1 ~ 2147483647 |
+
+200 응답:
+
+```json
+{
+  "destination": {"id": 2, "name": "도서관"},
+  "distanceMeters": 149,
+  "durationSeconds": 124,
+  "includesSteps": false,
+  "startAccessMeters": 4,
+  "endAccessMeters": 27,
+  "points": [{"latitude": 35.1532, "longitude": 128.0986}],
+  "attribution": "© OpenStreetMap contributors (ODbL)"
+}
+```
+
+(`points` 는 예시에서 첫 점만 표시. 출발 좌표 → 목적지 건물 좌표 순서.)
+
+| 상태 | 조건 |
+|---|---|
+| 400 | 파라미터 누락·범위 밖 |
+| 404 | 건물 없음 (`Building not found`) |
+| 422 | 출발지 또는 목적지가 보행로에서 300m 초과, 경로 없음 |
+
+오류 본문은 공통 형식 `{status, error, message}`.
+

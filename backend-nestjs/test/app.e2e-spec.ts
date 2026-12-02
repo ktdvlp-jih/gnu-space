@@ -67,6 +67,53 @@ describe('App (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/routes — 신규 보행 경로', () => {
+    const campusCenter = { fromLat: 35.1532, fromLon: 128.0986 };
+
+    it('토큰 없이 200, 경로 좌표·거리·시간·출처를 반환한다', async () => {
+      const toBuildingId = await idOf(2);
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/routes')
+        .query({ ...campusCenter, toBuildingId })
+        .expect(200);
+
+      expect(res.body.destination).toEqual({ id: toBuildingId, name: expect.any(String) });
+      expect(res.body.distanceMeters).toBeGreaterThan(0);
+      expect(res.body.durationSeconds).toBeGreaterThan(0);
+      expect(typeof res.body.includesSteps).toBe('boolean');
+      expect(res.body.points.length).toBeGreaterThan(1);
+      expect(res.body.points[0]).toEqual({ latitude: 35.1532, longitude: 128.0986 });
+      expect(res.body.attribution).toContain('OpenStreetMap');
+    });
+
+    it('없는 건물은 404', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/routes')
+        .query({ ...campusCenter, toBuildingId: 999999 })
+        .expect(404);
+
+      expect(res.body).toEqual({ status: 404, error: 'Not Found', message: 'Building not found' });
+    });
+
+    it.each([
+      ['파라미터 없음', {}],
+      ['위도 범위 밖', { fromLat: 91, fromLon: 128, toBuildingId: 1 }],
+      ['건물 id 가 정수 아님', { fromLat: 35, fromLon: 128, toBuildingId: 'a' }],
+      ['건물 id 가 int4 초과', { fromLat: 35, fromLon: 128, toBuildingId: 3000000000 }],
+    ])('잘못된 요청(%s)은 400', async (_name, query) => {
+      await request(app.getHttpServer()).get('/api/v1/routes').query(query).expect(400);
+    });
+
+    it('캠퍼스에서 먼 출발지는 422', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/routes')
+        .query({ fromLat: 37.5666, fromLon: 126.9784, toBuildingId: await idOf(2) })
+        .expect(422);
+
+      expect(res.body.status).toBe(422);
+    });
+  });
+
   describe('POST /api/v1/auth/login', () => {
     it('정상 자격증명이면 200 과 accessToken·tokenType 을 반환한다 (201 아님)', async () => {
       const res = await request(app.getHttpServer())
