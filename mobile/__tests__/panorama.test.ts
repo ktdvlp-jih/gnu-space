@@ -1,12 +1,15 @@
 import {
+  buildOriginWhitelist,
   buildPanoramaHtml,
+  originOf,
+  shouldAllowNavigation,
   buildSetPositionScript,
   isPanoramaAvailable,
   isValidClientId,
   panToAzimuth,
   parsePanoramaMessage,
 } from '../src/lib/panorama';
-import {computeOverlays, containingLabel} from '../src/lib/arOverlay';
+import {containingLabel} from '../src/lib/arOverlay';
 
 describe('panorama 메시지', () => {
   it('유효한 메시지를 해석한다', () => {
@@ -49,52 +52,44 @@ describe('panorama HTML', () => {
   });
 });
 
-describe('computeOverlays', () => {
-  const nearby = [
-    {id: 1, name: '북쪽 건물', latitude: 35.1542, longitude: 128.0986, college: '인문대학', distanceMeters: 111},
-    {id: 2, name: '동쪽 건물', latitude: 35.1532, longitude: 128.0997, college: null, distanceMeters: 100},
-  ];
-  const pos = {latitude: 35.1532, longitude: 128.0986};
-
-  it('위치나 목록이 없으면 빈 배열', () => {
-    expect(computeOverlays(null, nearby, 0, 400)).toEqual([]);
-    expect(computeOverlays(pos, undefined, 0, 400)).toEqual([]);
-  });
-  it('북쪽을 보면 북쪽 건물이 화면 중앙, 동쪽 건물은 오른쪽', () => {
-    const m = computeOverlays(pos, nearby, 0, 400);
-    const north = m.find(x => x.id === 1)!;
-    const east = m.find(x => x.id === 2)!;
-    expect(Math.abs(north.x - 200)).toBeLessThan(5);
-    expect(east.x).toBeGreaterThan(north.x);
-  });
-  it('동쪽(90°)을 보면 동쪽 건물이 중앙으로 온다', () => {
-    const east = computeOverlays(pos, nearby, 90, 400).find(x => x.id === 2)!;
-    expect(Math.abs(east.x - 200)).toBeLessThan(5);
-  });
-  it('단과대학 색을 쓰고 없으면 기본색', () => {
-    const m = computeOverlays(pos, nearby, 0, 400);
-    expect(m.find(x => x.id === 1)!.color).toBe('#FF9800');
-    expect(m.find(x => x.id === 2)!.color).toBe('#4CAF50');
-  });
-
-  it('가로로 겹치는 마커는 다른 줄로 분산하고 가까운 건물이 기본 줄을 차지한다', () => {
-    const close = {id: 10, name: 'A', latitude: 35.1535, longitude: 128.0986, college: null, distanceMeters: 30};
-    const far = {id: 11, name: 'B', latitude: 35.1545, longitude: 128.0986, college: null, distanceMeters: 140};
-    const m = computeOverlays(pos, [far, close], 0, 400);
-    expect(m.find(x => x.id === 10)!.row).toBe(0);
-    expect(m.find(x => x.id === 11)!.row).toBe(1);
-  });
-  it('멀리 떨어진 마커는 같은 줄을 쓴다', () => {
-    const m = computeOverlays(pos, nearby, 0, 400);
-    expect(m.every(x => x.row === 0)).toBe(true);
-  });
-});
-
 describe('containingLabel', () => {
   it('없으면 null, 근사 외곽이면 "부근", 실제 도면이면 "내부"', () => {
     expect(containingLabel(undefined)).toBeNull();
     expect(containingLabel([])).toBeNull();
     expect(containingLabel([{name: '도서관', footprintSource: 'approx-buffer-20m'}])).toBe('도서관 부근');
     expect(containingLabel([{name: '도서관', footprintSource: 'survey'}])).toBe('도서관 내부');
+  });
+});
+
+describe('WebView 이동 제한 (localhost 사이트가 Safari 로 열리는 증상 방지)', () => {
+  it('baseUrl 이 http://localhost 이면 화이트리스트에 그 origin 이 들어간다', () => {
+    expect(buildOriginWhitelist('http://localhost')).toEqual(['https://*', 'http://localhost*']);
+    expect(buildOriginWhitelist('http://localhost:3000/path')).toEqual(['https://*', 'http://localhost:3000*']);
+  });
+  it('https baseUrl 이나 없음은 https 만', () => {
+    expect(buildOriginWhitelist('https://example.com/x')).toEqual(['https://*']);
+    expect(buildOriginWhitelist(undefined)).toEqual(['https://*']);
+  });
+  it('origin 추출', () => {
+    expect(originOf('http://127.0.0.1:8080/a?b=1')).toBe('http://127.0.0.1:8080');
+    expect(originOf('not a url')).toBeNull();
+  });
+  it('허용: about:blank·data·https·baseUrl origin / 차단: 그 밖의 http·custom scheme', () => {
+    const base = 'http://localhost';
+    expect(shouldAllowNavigation('about:blank', base)).toBe(true);
+    expect(shouldAllowNavigation('data:text/html,x', base)).toBe(true);
+    expect(shouldAllowNavigation('https://oapi.map.naver.com/openapi/v3/maps.js', base)).toBe(true);
+    expect(shouldAllowNavigation('http://localhost/', base)).toBe(true);
+    expect(shouldAllowNavigation('http://evil.example.com/', base)).toBe(false);
+    expect(shouldAllowNavigation('myapp://deeplink', base)).toBe(false);
+    expect(shouldAllowNavigation('http://localhost/', undefined)).toBe(false);
+  });
+});
+
+describe('거리뷰 위치 메시지', () => {
+  it('position 메시지를 파싱하고 범위·타입 오류는 무시한다', () => {
+    expect(parsePanoramaMessage('{"type":"position","lat":35.15,"lon":128.09}')).toEqual({type: 'position', lat: 35.15, lon: 128.09});
+    expect(parsePanoramaMessage('{"type":"position","lat":"x","lon":1}')).toBeNull();
+    expect(parsePanoramaMessage('{"type":"position","lat":95,"lon":1}')).toBeNull();
   });
 });

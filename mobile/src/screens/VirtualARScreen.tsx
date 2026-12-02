@@ -1,27 +1,40 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {
-  Dimensions,
-  FlatList,
-  PanResponder,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import {ArOverlay} from '../components/ArOverlay';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Dimensions, FlatList, PanResponder, StyleSheet, TouchableOpacity, View} from 'react-native';
+import {ArOverlay, distanceBackground} from '../components/ArOverlay';
+import {DistanceChips} from '../components/DistanceChips';
+import {CompassIcon, PinIcon} from '../components/icons';
+import {KindIcon} from '../components/KindIcon';
 import {PanoramaView} from '../components/PanoramaView';
-import {NAVER_PANORAMA_ENABLED} from '../config/naver';
-import {
-  useBuildings,
-  useContainingBuilding,
-  useNearbyBuildings,
-} from '../hooks/useBuildings';
+import {RouteHud} from '../components/RouteHud';
+import {VirtualMiniMap} from '../components/VirtualMiniMap';
+import {DEFAULT_MAX_DISTANCE, MAX_LABELS, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_SCALE} from '../config/ar';
+import {NAVER_NATIVE_MAP_ENABLED, NAVER_PANORAMA_ENABLED} from '../config/naver';
+import {useBuildings, useContainingBuilding} from '../hooks/useBuildings';
+import {useRouteGuide} from '../hooks/useRouteGuide';
+import {bearingDegrees} from '../hooks/useSensors';
 import {wrap360} from '../lib/arHeading';
-import {computeOverlays, containingLabel} from '../lib/arOverlay';
+import {computeOverlays, containingLabel, HYST_METERS, MIN_SCALE} from '../lib/arOverlay';
+import {type PanoLabelSet} from '../lib/panorama';
+import {haversineMeters, nearbyFromBuildings} from '../lib/geo';
+import {buildingKind, buildNearbyCards, formatDistance, type NearbyCard} from '../lib/nearbyList';
+import {useAppStore} from '../store/useAppStore';
+import {colors, radius, shadow} from '../theme/tokens';
+import {AppText} from '../ui/AppText';
+import {BuildingPhoto} from '../ui/BuildingPhoto';
+import {Chip} from '../ui/Chip';
+import {Glass} from '../ui/Glass';
+import {useFloatingInsets} from '../ui/useFloatingInsets';
+import {useExploreTop} from './ExploreScreen';
 
 /** 가좌캠퍼스 중심(기본 가상 위치) */
 const CAMPUS_CENTER = {name: '캠퍼스 중심', latitude: 35.1532, longitude: 128.0986};
 const DEG_PER_PX = 0.25;
+/** 하단 시트 높이(px) — 라벨이 시트 밑으로 들어가지 않게 구간 계산에 쓴다 */
+const SHEET_HEIGHT = 176;
+/** 길안내 중 아래 종료 시트 높이(px) */
+const HUD_SHEET_HEIGHT = 100;
+/** 접은 시트(손잡이 + 머리줄) 높이(px) */
+const SHEET_COLLAPSED = 64;
 
 type PanoState = 'on' | 'off';
 
@@ -33,13 +46,53 @@ type PanoState = 'on' | 'off';
 export function VirtualARScreen() {
   const [site, setSite] = useState(CAMPUS_CENTER);
   const [azimuth, setAzimuth] = useState(0);
+  const [turnTo, setTurnTo] = useState<{azimuth: number; nonce: number} | null>(null);
+  const [showSites, setShowSites] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(true);
   const [pano, setPano] = useState<PanoState>(NAVER_PANORAMA_ENABLED ? 'on' : 'off');
-  const [panoNote, setPanoNote] = useState<string | null>(null);
+  // 키가 없어서 거리뷰를 못 쓰는 경우를 화면에 분명히 알린다(조용히 시뮬레이션만 보이면 고장으로 오해한다)
+  const [panoNote, setPanoNote] = useState<string | null>(
+    NAVER_PANORAMA_ENABLED
+      ? null
+      : '네이버 거리뷰가 설정되지 않아(NAVER_MAPS_CLIENT_ID) 시뮬레이션 배경을 표시합니다',
+  );
   const {data: buildings} = useBuildings();
-  const {data: nearby, isLoading} = useNearbyBuildings(site.latitude, site.longitude, 300);
-  const {data: containing} = useContainingBuilding(site.latitude, site.longitude);
+  const [maxDistance, setMaxDistance] = useState<number>(DEFAULT_MAX_DISTANCE);
+  const [fov, setFov] = useState(PANORAMA_DEFAULT_FOV);
+  // 거리뷰에서 화살표로 이동한 현재 위치. 없으면 고른 위치(site). 거리·방향 계산은 항상 이 위치 기준이다.
+  const [posNonce, setPosNonce] = useState(0);
+  const [viewerPos, setViewerPos] = useState<{latitude: number; longitude: number} | null>(null);
+  const here = viewerPos ?? site;
+  // 건물 목록은 이미 메모리에 있으므로 서버를 다시 부르지 않고 현재 위치 기준 거리를 즉시 다시 계산한다
+  const exploreTop = useExploreTop();
+  const {tabBottom, aboveTabBar} = useFloatingInsets();
+  const setRouteTargetId = useAppStore(s => s.setRouteTargetId);
+  const siteRequest = useAppStore(s => s.virtualSiteRequest);
+  // 길안내(가상으로 미리 걷기): 거리뷰 위치가 현재 위치, 거리뷰 시점이 방위
+  const guideInfo = useRouteGuide(here, azimuth);
+  const routing = guideInfo.targetId !== null;
+  const destination = useMemo(() => (buildings ?? []).find(b => b.id === guideInfo.targetId) ?? null, [buildings, guideInfo.targetId]);
+  const nearby = useMemo(() => {
+    const list = nearbyFromBuildings(buildings, here, maxDistance + HYST_METERS);
+    // 목적지는 거리 상한 밖이어도 넣는다(시야 안이면 라벨, 밖이면 가장자리 안내)
+    if (destination && !list.some(b => b.id === destination.id)) {
+      list.push({
+        id: destination.id,
+        name: destination.name,
+        latitude: destination.latitude,
+        longitude: destination.longitude,
+        college: destination.college,
+        distanceMeters: haversineMeters(here.latitude, here.longitude, destination.latitude, destination.longitude),
+      });
+    }
+    return list;
+  }, [buildings, here, maxDistance, destination]);
+  const isLoading = buildings === undefined;
+  const {data: containing} = useContainingBuilding(here.latitude, here.longitude);
   const inside = containingLabel(containing);
-  const screenWidth = Dimensions.get('window').width;
+  const win = Dimensions.get('window');
+  const [viewport, setViewport] = useState({width: win.width, height: win.height * 0.65});
+  const prevVisible = useRef<ReadonlySet<number>>(new Set());
 
   // 시뮬레이션 배경: 좌우 드래그로 방위각 회전
   const last = useRef(0);
@@ -59,19 +112,21 @@ export function VirtualARScreen() {
     [],
   );
 
-  const onUnavailable = useCallback((reason: 'authFailed' | 'noCoverage' | 'error') => {
+  const onUnavailable = useCallback((reason: 'authFailed' | 'noCoverage' | 'error', detail?: string) => {
     setPano('off');
     setPanoNote(
       reason === 'noCoverage'
-        ? '이 위치에는 거리뷰가 없어 시뮬레이션 배경을 표시합니다'
+        ? `이 위치에는 거리뷰가 없어 시뮬레이션 배경을 표시합니다${__DEV__ && detail ? ` (status: ${detail})` : ''}`
         : reason === 'authFailed'
         ? '네이버 지도 인증에 실패해 시뮬레이션 배경을 표시합니다'
-        : '거리뷰를 불러오지 못해 시뮬레이션 배경을 표시합니다',
+        : `거리뷰를 불러오지 못해 시뮬레이션 배경을 표시합니다${__DEV__ && detail ? ` (${detail})` : ''}`,
     );
   }, []);
 
   const onSelect = (s: typeof CAMPUS_CENTER) => {
     setSite(s);
+    setPosNonce(n => n + 1); // 같은 위치를 다시 골라도 거리뷰를 그 위치로 되돌린다
+    setViewerPos(null); // 새로 고른 위치가 기준이 된다(거리뷰가 이동하면 다시 따라간다)
     // 위치를 바꾸면 거리뷰를 다시 시도한다(이전 위치의 커버리지 없음이 영구적이지 않도록)
     if (NAVER_PANORAMA_ENABLED) {
       setPano('on');
@@ -79,10 +134,86 @@ export function VirtualARScreen() {
     }
   };
 
-  const markers = useMemo(
-    () => computeOverlays(site, nearby, azimuth, screenWidth),
-    [site, nearby, azimuth, screenWidth],
+  // 건물 상세의 'AR로 보기' 요청이 오면 그 건물 위치로 옮긴다
+  const handledRequest = useRef<number | null>(null);
+  useEffect(() => {
+    if (siteRequest && handledRequest.current !== siteRequest.nonce) {
+      handledRequest.current = siteRequest.nonce;
+      onSelect({name: siteRequest.name, latitude: siteRequest.latitude, longitude: siteRequest.longitude});
+    }
+    // onSelect 는 매 렌더 새로 만들어지지만 요청(nonce)마다 한 번만 실행하면 된다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteRequest]);
+
+  // 시야각: 거리뷰는 시점 메시지의 fov(핀치 줌 반영), 시뮬레이션 배경은 기본값
+  const fovDeg = (pano === 'on' ? fov : PANORAMA_DEFAULT_FOV) * PANORAMA_FOV_SCALE;
+  // 라벨이 놓일 세로 구간: 위는 모드 세그먼트·알약(길안내 중에는 안내 카드), 아래는 하단 시트(접으면 머리줄만)
+  const sheetHeight = sheetOpen ? SHEET_HEIGHT : SHEET_COLLAPSED;
+  const band = useMemo(
+    () =>
+      routing
+        ? {top: exploreTop + 120, bottom: viewport.height - tabBottom - HUD_SHEET_HEIGHT - 150}
+        : {top: exploreTop + 64, bottom: viewport.height - aboveTabBar - sheetHeight - 8},
+    [routing, exploreTop, viewport.height, tabBottom, aboveTabBar, sheetHeight],
   );
+  const overlay = useMemo(
+    () =>
+      computeOverlays({
+        position: here,
+        nearby,
+        azimuth,
+        fovDeg,
+        maxDistance,
+        maxCount: MAX_LABELS,
+        viewport,
+        // 위: 모드 세그먼트·알약(길안내 중에는 안내 카드), 아래: 하단 시트를 피한다
+        band,
+        prevVisibleIds: prevVisible.current,
+        pinnedId: guideInfo.targetId,
+      }),
+    [here, nearby, azimuth, fovDeg, maxDistance, viewport, band, guideInfo.targetId],
+  );
+  useEffect(() => {
+    prevVisible.current = overlay.visibleIds;
+  }, [overlay]);
+  // 거리뷰가 켜져 있으면 라벨은 거리뷰 페이지가 그린다. 앱은 반경 안 후보 전체(방위·거리·색)와 놓일 세로 구간만 보낸다 —
+  // 어떤 건물이 보일지·위치·겹침은 페이지가 시점이 바뀌는 매 프레임 정한다(방위가 바뀌어도 여기서는 다시 보내지 않는다).
+  const panoLabels = useMemo<PanoLabelSet>(
+    () => ({
+      band,
+      maxCount: MAX_LABELS,
+      items: nearby
+        .filter(b => b.distanceMeters <= maxDistance || b.id === guideInfo.targetId)
+        .map(b => {
+          const t = Math.min(1, b.distanceMeters / Math.max(1, maxDistance));
+          return {
+            id: b.id,
+            bearing: bearingDegrees(here.latitude, here.longitude, b.latitude, b.longitude),
+            name: b.name,
+            dist: `${Math.round(b.distanceMeters)}m`,
+            distM: b.distanceMeters,
+            t,
+            bg: distanceBackground(t),
+            scale: 1 - (1 - MIN_SCALE) * t,
+            z: Math.round(1000 - b.distanceMeters),
+            pinned: b.id === guideInfo.targetId,
+          };
+        }),
+    }),
+    [band, nearby, maxDistance, here, guideInfo.targetId],
+  );
+  const markers = overlay.markers;
+
+  const cards = useMemo(() => buildNearbyCards(nearby ?? [], buildings ?? []), [nearby, buildings]);
+
+  // 카드를 누르면 그 건물 쪽으로 시점을 돌린다(위치는 그대로)
+  const onCard = (c: NearbyCard) => {
+    const bearing = bearingDegrees(here.latitude, here.longitude, c.latitude, c.longitude);
+    setAzimuth(wrap360(bearing));
+    if (pano === 'on') {
+      setTurnTo({azimuth: bearing, nonce: Date.now()});
+    }
+  };
 
   const sites = useMemo(
     () => [
@@ -98,12 +229,20 @@ export function VirtualARScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.stage} {...(pano === 'off' ? responder.panHandlers : {})}>
+      <View
+        style={styles.stage}
+        onLayout={e => setViewport({width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height})}
+        {...(pano === 'off' ? responder.panHandlers : {})}>
         {pano === 'on' ? (
           <PanoramaView
             latitude={site.latitude}
             longitude={site.longitude}
+            nonce={posNonce}
             onAzimuth={setAzimuth}
+            labels={panoLabels}
+            onFov={setFov}
+            onPosition={(la, lo) => setViewerPos({latitude: la, longitude: lo})}
+            turnTo={turnTo}
             onUnavailable={onUnavailable}
           />
         ) : (
@@ -112,31 +251,116 @@ export function VirtualARScreen() {
             <View style={styles.ground} />
           </View>
         )}
-        <ArOverlay markers={markers} loading={isLoading} />
-        <View style={styles.statusBar} pointerEvents="none">
-          <Text style={styles.statusText}>
-            가상 위치: {site.name}{inside ? ` (${inside})` : ''} · 방위 {azimuth.toFixed(0)}° · 주변 {markers.length}
-            {pano === 'off' ? ' · 시뮬레이션(좌우로 드래그)' : ' · 거리뷰'}
-          </Text>
-          {panoNote ? <Text style={styles.note}>{panoNote}</Text> : null}
-        </View>
-      </View>
-      <FlatList
-        horizontal
-        data={sites}
-        keyExtractor={(s, i) => `${s.name}-${i}`}
-        style={styles.picker}
-        showsHorizontalScrollIndicator={false}
-        renderItem={({item}) => (
-          <TouchableOpacity
-            style={[styles.chip, item.name === site.name && styles.chipOn]}
-            onPress={() => onSelect(item)}>
-            <Text style={[styles.chipText, item.name === site.name && styles.chipTextOn]}>
-              {item.name}
-            </Text>
-          </TouchableOpacity>
+        <ArOverlay markers={pano === 'on' ? [] : markers} pinnedEdge={overlay.pinnedEdge} pinnedId={guideInfo.targetId} loading={isLoading} variant="card" />
+
+        {routing ? (
+          <RouteHud
+            destinationName={destination?.name ?? '목적지'}
+            route={guideInfo.route}
+            state={guideInfo.state}
+            here={here}
+            error={guideInfo.error}
+            top={exploreTop}
+            bottom={tabBottom}
+            onRetry={guideInfo.retry}
+            onEnd={() => setRouteTargetId(null)}
+          />
+        ) : (
+          <>
+            {/* 상단: 방위·보이는 건물 수 + 현재 가상 위치 */}
+            <View style={[styles.topBox, {top: exploreTop}]} pointerEvents="none">
+              <Glass radius={radius.pill} style={styles.pill}>
+                <CompassIcon size={18} color={colors.primary} />
+                <AppText weight="bold" size={14} numberOfLines={1}>
+                  방위 {azimuth.toFixed(0)}° · 보이는 건물 {markers.length}개
+                </AppText>
+              </Glass>
+              <AppText weight="semibold" size={12} color="#fff" style={styles.shadowText}>
+                {site.name}{inside ? ` (${inside})` : ''}{pano === 'off' ? ' · 좌우로 드래그' : ''}
+              </AppText>
+              {panoNote ? (
+                <AppText weight="semibold" size={12} color="#FFE2A8" style={[styles.shadowText, styles.note]}>
+                  {panoNote}
+                </AppText>
+              ) : null}
+            </View>
+            <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64} />
+            {NAVER_NATIVE_MAP_ENABLED ? (
+              <VirtualMiniMap buildings={buildings ?? []} site={{name: site.name, ...here}} onSelect={onSelect} top={exploreTop + 64} heading={azimuth} />
+            ) : null}
+
+            {/* 하단 시트: 내 주변 건물(카드를 누르면 그 방향으로 시점 회전) / 위치 변경 */}
+            <Glass radius={radius.sheet} style={[styles.sheet, {bottom: aboveTabBar, height: sheetHeight}]}>
+              <TouchableOpacity
+                onPress={() => setSheetOpen(v => !v)}
+                accessibilityRole="button"
+                accessibilityLabel={sheetOpen ? '주변 건물 시트 접기' : '주변 건물 시트 펼치기'}
+                hitSlop={{top: 8, bottom: 8, left: 40, right: 40}}
+                style={styles.handleHit}>
+                <View style={styles.handle} />
+              </TouchableOpacity>
+              <View style={styles.sheetHead}>
+                <AppText weight="extrabold" size={17}>
+                  {showSites ? '가상 위치 선택' : `내 주변 건물 (${cards.length})`}
+                </AppText>
+                <TouchableOpacity
+                  onPress={() => {
+                    setShowSites(v => !v);
+                    setSheetOpen(true);
+                  }}
+                  accessibilityRole="button"
+                  style={styles.sheetAction}>
+                  {showSites ? null : <PinIcon color={colors.primary} />}
+                  <AppText weight="bold" size={14} color={colors.primary}>
+                    {showSites ? '건물 목록' : '위치 변경'}
+                  </AppText>
+                </TouchableOpacity>
+              </View>
+              {!sheetOpen ? null : showSites ? (
+                <FlatList
+                  horizontal
+                  data={sites}
+                  keyExtractor={(x, i) => `${x.name}-${i}`}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.listPad}
+                  renderItem={({item}) => <Chip label={item.name} selected={item.name === site.name} onPress={() => onSelect(item)} />}
+                />
+              ) : (
+                <FlatList
+                  horizontal
+                  data={cards}
+                  keyExtractor={c => String(c.id)}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.listPad}
+                  ListEmptyComponent={
+                    <AppText color={colors.textSub} style={styles.empty}>
+                      {isLoading ? '주변 건물을 찾는 중…' : '주변 건물이 없습니다.'}
+                    </AppText>
+                  }
+                  renderItem={({item}) => (
+                    <TouchableOpacity style={styles.card} onPress={() => onCard(item)} accessibilityRole="button" accessibilityLabel={`${item.name} 방향으로 돌리기`}>
+                      <View>
+                        <BuildingPhoto url={item.imageUrl} size="thumb" style={styles.thumb} />
+                        <View style={styles.kind}>
+                          <KindIcon kind={buildingKind(item.name, item.college)} size={14} />
+                        </View>
+                      </View>
+                      <View style={styles.cardRow}>
+                        <AppText weight="extrabold" size={14} numberOfLines={1} style={styles.shrink}>
+                          {item.name}
+                        </AppText>
+                        <AppText weight="bold" size={12} color={colors.primary}>
+                          {formatDistance(item.distanceMeters)}
+                        </AppText>
+                      </View>
+                    </TouchableOpacity>
+                  )}
+                />
+              )}
+            </Glass>
+          </>
         )}
-      />
+      </View>
     </View>
   );
 }
@@ -145,29 +369,32 @@ const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#000'},
   stage: {flex: 1, overflow: 'hidden'},
   sim: StyleSheet.absoluteFill,
-  sky: {flex: 1, backgroundColor: '#6aa8e8'},
-  ground: {flex: 1, backgroundColor: '#5c7a4a'},
-  statusBar: {
+  sky: {flex: 1, backgroundColor: '#9CC8F0'},
+  ground: {flex: 1, backgroundColor: '#9DBFA0'},
+  topBox: {position: 'absolute', left: 16, right: 16, alignItems: 'center', gap: 4},
+  pill: {height: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8},
+  shadowText: {textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3},
+  note: {marginTop: 2},
+  sheet: {position: 'absolute', left: 12, right: 12, paddingTop: 4, paddingBottom: 16, overflow: 'hidden'},
+  handleHit: {alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 24},
+  handle: {width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(17,24,39,0.18)'},
+  sheetHead: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 16, paddingRight: 8},
+  sheetAction: {height: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 4},
+  listPad: {gap: 8, paddingHorizontal: 16},
+  empty: {paddingVertical: 24},
+  card: {width: 132, padding: 6, gap: 6, borderRadius: radius.card, backgroundColor: colors.surface, ...shadow.card},
+  thumb: {width: '100%', height: 64, borderRadius: radius.thumb},
+  kind: {
     position: 'absolute',
-    bottom: 12,
-    alignSelf: 'center',
-    maxWidth: '94%',
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
+    top: 4,
+    right: 4,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: 'rgba(11,40,90,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  statusText: {color: '#fff', fontSize: 12, textAlign: 'center'},
-  note: {color: '#ffd27a', fontSize: 11, textAlign: 'center', marginTop: 2},
-  picker: {flexGrow: 0, backgroundColor: '#111', paddingVertical: 8},
-  chip: {
-    marginHorizontal: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 16,
-    backgroundColor: '#2a2a2a',
-  },
-  chipOn: {backgroundColor: '#0066cc'},
-  chipText: {color: '#ccc', fontSize: 13},
-  chipTextOn: {color: '#fff', fontWeight: '600'},
+  cardRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4, paddingBottom: 4, gap: 4},
+  shrink: {flexShrink: 1},
 });

@@ -26,3 +26,15 @@ export function createHeadingCalibrator() {
     },
   };
 }
+
+/**
+ * 방위각 순환 저역통과 필터. 최단 호로 보간하므로 359° ↔ 1° 경계에서 튀지 않는다.
+ * alpha 가 클수록 빠르게 따라가고(0~1), 작을수록 부드럽다. 첫 값은 그대로 받아들인다.
+ */
+export function smoothAzimuth(prev: number | null, next: number, alpha = 0.3): number {
+  if (prev === null) {
+    return wrap360(next);
+  }
+  const diff = ((((next - prev) % 360) + 540) % 360) - 180;
+  return wrap360(prev + diff * alpha);
+}

@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useReducer, useState} from 'react';
+import React, {useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -15,13 +15,24 @@ import {
   useCameraPermission,
 } from 'react-native-vision-camera';
 import {NATIVE_AR_ENABLED} from '../config/features';
-import {useContainingBuilding, useNearbyBuildings} from '../hooks/useBuildings';
+import {useBuildings, useContainingBuilding} from '../hooks/useBuildings';
+import {nearbyFromBuildings} from '../lib/geo';
 import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
 import {useSensors} from '../hooks/useSensors';
 import {ArOverlay} from '../components/ArOverlay';
-import {computeOverlays, containingLabel} from '../lib/arOverlay';
-import {createHeadingCalibrator} from '../lib/arHeading';
+import {DistanceChips} from '../components/DistanceChips';
+import {RouteHud} from '../components/RouteHud';
+import {useRouteGuide} from '../hooks/useRouteGuide';
+import {haversineMeters} from '../lib/geo';
+import {useAppStore} from '../store/useAppStore';
+import {AppText} from '../ui/AppText';
+import {Glass} from '../ui/Glass';
+import {useFloatingInsets} from '../ui/useFloatingInsets';
+import {useExploreTop} from './ExploreScreen';
+import {CAMERA_FOV_DEG, DEFAULT_MAX_DISTANCE, MAX_LABELS} from '../config/ar';
+import {computeOverlays, containingLabel, HYST_METERS} from '../lib/arOverlay';
+import {createHeadingCalibrator, smoothAzimuth} from '../lib/arHeading';
 import {AR_INITIAL, arReducer, RELEASE_DELAY_MS} from '../lib/arSession';
 import {ArPoseEvent, GSCARSessionView} from '../native/GSCARSessionView';
 
@@ -33,11 +44,32 @@ export function ARScreen() {
   const device = useCameraDevice('back');
   const {hasPermission, requestPermission} = useCameraPermission();
   const {location} = useUserLocation(true, active);
-  const {data: nearby, isLoading} = useNearbyBuildings(
-    location?.latitude,
-    location?.longitude,
-    300,
-  );
+  // 거리 상한(50/100/200m). 히스테리시스 여유(+15m)까지 서버에서 받아 둔다.
+  const [maxDistance, setMaxDistance] = useState<number>(DEFAULT_MAX_DISTANCE);
+  // 건물 목록은 메모리에 있으므로 GPS 가 움직일 때마다 서버를 부르지 않고 거리를 즉시 다시 계산한다
+  const {data: buildings} = useBuildings();
+  const exploreTop = useExploreTop();
+  const {tabBottom, aboveTabBar} = useFloatingInsets();
+  const setRouteTargetId = useAppStore(s => s.setRouteTargetId);
+  const routeTargetId = useAppStore(s => s.routeTargetId);
+  const routing = routeTargetId !== null;
+  const destination = useMemo(() => (buildings ?? []).find(b => b.id === routeTargetId) ?? null, [buildings, routeTargetId]);
+  const nearby = useMemo(() => {
+    const list = nearbyFromBuildings(buildings, location, maxDistance + HYST_METERS);
+    // 목적지는 거리 상한 밖이어도 넣는다(시야 안이면 라벨, 밖이면 가장자리 안내)
+    if (destination && location && !list.some(b => b.id === destination.id)) {
+      list.push({
+        id: destination.id,
+        name: destination.name,
+        latitude: destination.latitude,
+        longitude: destination.longitude,
+        college: destination.college,
+        distanceMeters: haversineMeters(location.latitude, location.longitude, destination.latitude, destination.longitude),
+      });
+    }
+    return list;
+  }, [buildings, location, maxDistance, destination]);
+  const isLoading = buildings === undefined;
   const {data: containing} = useContainingBuilding(location?.latitude, location?.longitude);
   const inside = containingLabel(containing);
   const cameraMode = ar.phase === 'camera';
@@ -47,7 +79,10 @@ export function ARScreen() {
   const {sensor: compass} = useSensors(active && needCompass);
   const calibrator = useMemo(() => createHeadingCalibrator(), []);
   const [tracking, setTracking] = useState('normal');
-  const screenWidth = Dimensions.get('window').width;
+  const win = Dimensions.get('window');
+  const [viewport, setViewport] = useState({width: win.width, height: win.height * 0.7});
+  const prevVisible = useRef<ReadonlySet<number>>(new Set());
+  const smoothed = useRef<number | null>(null);
 
   // 1) AR 지원 여부 확인 → native / camera 결정
   useEffect(() => {
@@ -98,10 +133,34 @@ export function ARScreen() {
       : calibrator.toAbsolute(nativePose.azimuth, compass.azimuth) ?? compass.azimuth;
   }
 
-  const overlays = useMemo(
-    () => computeOverlays(location, nearby, azimuth, screenWidth),
-    [location, nearby, azimuth, screenWidth],
+  // 나침반 노이즈로 라벨이 떨지 않도록 순환 저역통과로 평활화한다
+  const smoothAz = useMemo(() => {
+    smoothed.current = smoothAzimuth(smoothed.current, azimuth);
+    return smoothed.current;
+  }, [azimuth]);
+
+  const overlay = useMemo(
+    () =>
+      computeOverlays({
+        position: location,
+        nearby,
+        azimuth: smoothAz,
+        fovDeg: CAMERA_FOV_DEG,
+        maxDistance,
+        maxCount: MAX_LABELS,
+        viewport,
+        band: routing
+          ? {top: exploreTop + 120, bottom: viewport.height - tabBottom - 250}
+          : {top: exploreTop + 64, bottom: viewport.height - aboveTabBar - 60},
+        prevVisibleIds: prevVisible.current,
+        pinnedId: routeTargetId,
+      }),
+    [location, nearby, smoothAz, maxDistance, viewport, routing, exploreTop, tabBottom, aboveTabBar, routeTargetId],
   );
+  useEffect(() => {
+    prevVisible.current = overlay.visibleIds;
+  }, [overlay]);
+  const guideInfo = useRouteGuide(location, smoothAz);
 
   if (ar.phase === 'resolving' || ar.phase === 'releasing') {
     return (
@@ -128,7 +187,9 @@ export function ARScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+      onLayout={e => setViewport({width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height})}>
       {ar.phase === 'native' ? (
         <GSCARSessionView
           style={StyleSheet.absoluteFill}
@@ -146,15 +207,34 @@ export function ARScreen() {
       ) : (
         <Camera style={StyleSheet.absoluteFill} device={device!} isActive={active} />
       )}
-      <ArOverlay markers={overlays} loading={isLoading} />
-      <View style={styles.statusBar}>
-        <Text style={styles.statusText}>
-          {ar.phase === 'native'
-            ? `AR 세션(${tracking})`
-            : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}{' '}
-          {inside ? `· ${inside} ` : ''}· 방위 {azimuth.toFixed(0)}° · 주변 {overlays.length}
-        </Text>
-      </View>
+      <ArOverlay markers={overlay.markers} pinnedEdge={overlay.pinnedEdge} pinnedId={routeTargetId} loading={isLoading} variant="card" />
+      {routing ? (
+        <RouteHud
+          destinationName={destination?.name ?? '목적지'}
+          route={guideInfo.route}
+          state={guideInfo.state}
+          here={location}
+          error={guideInfo.error}
+          top={exploreTop}
+          bottom={tabBottom}
+          onRetry={guideInfo.retry}
+          onEnd={() => setRouteTargetId(null)}
+        />
+      ) : (
+        <>
+          <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64} />
+          <View style={[styles.statusBar, {bottom: aboveTabBar}]} pointerEvents="none">
+            <Glass radius={999} style={styles.statusPill}>
+              <AppText weight="semibold" size={12}>
+                {ar.phase === 'native'
+                  ? `AR 세션(${tracking})`
+                  : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}
+                {inside ? ` · ${inside}` : ''} · 방위 {smoothAz.toFixed(0)}° · 보이는 건물 {overlay.markers.length}
+              </AppText>
+            </Glass>
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -167,14 +247,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  statusBar: {
-    position: 'absolute',
-    bottom: 24,
-    alignSelf: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  statusText: {color: '#fff', fontSize: 12},
+  statusBar: {position: 'absolute', left: 16, right: 16, alignItems: 'center'},
+  statusPill: {paddingHorizontal: 14, paddingVertical: 8},
 });
