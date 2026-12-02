@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -11,9 +11,25 @@ import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {CompositeNavigationProp} from '@react-navigation/native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useBuildings} from '../hooks/useBuildings';
+import {BuildingSheet} from '../components/BuildingSheet';
+import {CampusSchematicMap} from '../components/CampusSchematicMap';
+import {CubeIcon, LayersIcon, LocateIcon, ScanIcon} from '../components/icons';
+import {NaverCampusMap} from '../components/NaverCampusMap';
+import {NearbyPanel} from '../components/NearbyPanel';
+import {RouteBanner} from '../components/RouteBanner';
+import {NAVER_NATIVE_MAP_ENABLED} from '../config/naver';
+import {useBuildings, useNearbyBuildings} from '../hooks/useBuildings';
+import {buildNearbyCards, formatDistance} from '../lib/nearbyList';
+import {useRoute} from '../hooks/useRoute';
+import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
 import type {MainTabParamList, RootStackParamList} from '../navigation/types';
+import {useAppStore} from '../store/useAppStore';
+import {colors, radius} from '../theme/tokens';
+import {Glass} from '../ui/Glass';
+import {PillButton} from '../ui/PillButton';
+import {useFloatingInsets} from '../ui/useFloatingInsets';
+import {useExploreTop} from './ExploreScreen';
 
 const GNU_CAMPUS = {
   latitude: 35.1532,
@@ -30,7 +46,49 @@ type Nav = CompositeNavigationProp<
 export function MapScreen() {
   const navigation = useNavigation<Nav>();
   const {data: buildings, isLoading, isError, refetch} = useBuildings();
-  const {location} = useUserLocation();
+  // 길찾기 중에는 위치를 계속 따라가고(화면이 활성일 때만), 평소에는 한 번만 읽는다
+  const routeTargetId = useAppStore(s => s.routeTargetId);
+  const setRouteTargetId = useAppStore(s => s.setRouteTargetId);
+  const routing = routeTargetId !== null;
+  const active = useSessionActive();
+  const {location} = useUserLocation(routing, !routing || active);
+  // 네이버 SDK 인증에 실패하면 Apple/Google 지도로 전환한다(앱이 빈 화면이 되지 않게)
+  const [naverFailed, setNaverFailed] = useState(false);
+  const onNaverAuthFailed = useCallback(() => setNaverFailed(true), []);
+  // 하이브리드: 실제 지도(네이버) ↔ 캠퍼스 도식(자체 벡터). 건물을 누르면 요약 시트가 올라온다.
+  const [style, setStyle] = useState<'map' | 'schematic'>('map');
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const setExploreMode = useAppStore(s => s.setExploreMode);
+  const {top, tabBottom, aboveTabBar} = useFloatingInsets();
+  const exploreTop = useExploreTop();
+  // 주변 건물 시트 높이(접기·펼치기에 따라 바뀜) — 도식 지도의 확대 버튼·출처를 그 위에 둔다
+  const [panelHeight, setPanelHeight] = useState(300);
+  const [focus, setFocus] = useState<{latitude: number; longitude: number; nonce: number} | null>(null);
+  const center = location ?? GNU_CAMPUS;
+  const {data: nearby, isLoading: nearbyLoading} = useNearbyBuildings(center.latitude, center.longitude, 500);
+  // 가장 가까운 5곳만 지도에 이름+거리 라벨을 크게 보여 준다
+  const labels = useMemo(() => {
+    const out: Record<number, string> = {};
+    buildNearbyCards(nearby ?? [], buildings ?? [])
+      .slice(0, 5)
+      .forEach(c => {
+        out[c.id] = formatDistance(c.distanceMeters);
+      });
+    return out;
+  }, [nearby, buildings]);
+  const routeQuery = useRoute(center, routeTargetId);
+  const route = routing ? routeQuery.data ?? null : null;
+  const startRoute = useCallback(
+    (id: number) => {
+      setSelectedId(null); // 지도가 보이도록 건물 시트를 닫는다
+      setRouteTargetId(id);
+    },
+    [setRouteTargetId],
+  );
+  const selected = useMemo(
+    () => (buildings ?? []).find(b => b.id === selectedId) ?? null,
+    [buildings, selectedId],
+  );
 
   const initialRegion = useMemo(
     () =>
@@ -60,6 +118,106 @@ export function MapScreen() {
     );
   }
 
+  // 키가 있으면 네이버 지도(네이티브 SDK), 없거나 인증 실패면 기존 지도(Apple/Google)
+  const useNaver = NAVER_NATIVE_MAP_ENABLED && !naverFailed;
+  if (useNaver) {
+    const destinationName = (buildings ?? []).find(b => b.id === routeTargetId)?.name ?? '목적지';
+    return (
+      <View style={{flex: 1}}>
+        {style === 'schematic' ? (
+          <CampusSchematicMap
+            buildings={buildings ?? []}
+            selectedId={selectedId ?? routeTargetId}
+            route={route}
+            insetTop={exploreTop}
+            insetBottom={routing ? tabBottom + 140 : aboveTabBar + panelHeight}
+            onSelect={b => setSelectedId(b.id)}
+          />
+        ) : (
+          <NaverCampusMap
+            buildings={buildings ?? []}
+            center={center}
+            labels={labels}
+            selectedId={selectedId ?? routeTargetId}
+            route={route}
+            focus={focus}
+            logoTop={routing ? top + 220 : exploreTop}
+            onSelect={id => setSelectedId(id)}
+            onAuthFailed={onNaverAuthFailed}
+          />
+        )}
+
+        {/* 오른쪽 세로 버튼 묶음: 지도 전환 / 내 위치 / AR */}
+        {routing ? null : (
+          <Glass radius={radius.pill} style={{position: 'absolute', top: exploreTop, right: 16, width: 48, paddingVertical: 2, alignItems: 'center'}}>
+            <MapButton
+              label={style === 'map' ? '캠퍼스 도식 지도로 전환' : '네이버 지도로 전환'}
+              onPress={() => setStyle(st => (st === 'map' ? 'schematic' : 'map'))}>
+              <LayersIcon color={style === 'schematic' ? colors.primary : colors.text} />
+            </MapButton>
+            {style === 'map' ? (
+              <>
+                <Divider />
+                <MapButton label="내 위치로 이동" onPress={() => setFocus({...center, nonce: Date.now()})}>
+                  <LocateIcon color={colors.primary} />
+                </MapButton>
+              </>
+            ) : null}
+            <Divider />
+            <MapButton label="AR 현장 모드로 전환" onPress={() => setExploreMode('ar')}>
+              <CubeIcon />
+            </MapButton>
+          </Glass>
+        )}
+
+        {routing ? (
+          <>
+            <RouteBanner
+              destinationName={destinationName}
+              route={route ?? undefined}
+              error={routeQuery.error}
+              fromCampusCenter={location === null}
+              top={top + 8}
+              onRetry={() => routeQuery.refetch()}
+              onClose={() => setRouteTargetId(null)}
+            />
+            <Glass radius={radius.sheet} style={{position: 'absolute', left: 12, right: 12, bottom: tabBottom, padding: 12, gap: 8}}>
+              <PillButton
+                label="AR로 안내받기"
+                height={56}
+                size={17}
+                icon={<ScanIcon color="#fff" />}
+                onPress={() => setExploreMode('ar')}
+                style={{shadowColor: colors.primary, shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: {width: 0, height: 8}}}
+              />
+              <PillButton label="가상으로 미리 걷기" variant="soft" height={44} size={14} onPress={() => setExploreMode('ar-virtual')} />
+            </Glass>
+          </>
+        ) : (
+          <NearbyPanel
+            nearby={nearby}
+            buildings={buildings ?? []}
+            loading={nearbyLoading}
+            bottom={aboveTabBar}
+            onSelect={id => setSelectedId(id)}
+            onOpenFloors={id => navigation.navigate('BuildingDetail', {buildingId: id})}
+            onRoute={startRoute}
+            onHeight={setPanelHeight}
+          />
+        )}
+        {selected && !routing ? (
+          <BuildingSheet
+            building={selected}
+            bottom={aboveTabBar}
+            onClose={() => setSelectedId(null)}
+            onRoute={() => startRoute(selected.id)}
+            onOpenDetail={() => navigation.navigate('BuildingDetail', {buildingId: selected.id})}
+          />
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <MapView
       style={{flex: 1}} // 서드파티 컴포넌트는 className 대신 style 사용
@@ -80,4 +238,20 @@ export function MapScreen() {
       ))}
     </MapView>
   );
+}
+
+function MapButton({label, onPress, children}: {label: string; onPress: () => void; children: React.ReactNode}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{width: 48, height: 48, alignItems: 'center', justifyContent: 'center'}}>
+      {children}
+    </TouchableOpacity>
+  );
+}
+
+function Divider() {
+  return <View style={{width: 24, height: 1, backgroundColor: 'rgba(17,24,39,0.1)'}} />;
 }

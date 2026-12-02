@@ -1,5 +1,7 @@
+import type {NavigatorScreenParams} from '@react-navigation/native';
+
 export type RootStackParamList = {
-  MainTabs: undefined;
+  MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
   BuildingDetail: {buildingId: number};
   FloorMap: {buildingId: number};
   Panorama: {buildingId: number};

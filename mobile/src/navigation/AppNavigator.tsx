@@ -8,6 +8,8 @@ import {BuildingDetailScreen} from '../screens/BuildingDetailScreen';
 import {FloorMapScreen} from '../screens/FloorMapScreen';
 import {FloorPlanScreen} from '../screens/FloorPlanScreen';
 import {PanoramaScreen} from '../screens/PanoramaScreen';
+import {FloatingTabBar} from '../ui/FloatingTabBar';
+import {fonts} from '../theme/tokens';
 import type {MainTabParamList, RootStackParamList} from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -15,7 +17,10 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabs() {
   return (
-    <Tab.Navigator screenOptions={{headerShown: true}}>
+    <Tab.Navigator
+      // 시안: 각 화면이 자체 제목을 그리고, 탭바는 화면 위에 떠 있다
+      screenOptions={{headerShown: false}}
+      tabBar={props => <FloatingTabBar {...props} />}>
       <Tab.Screen name="Explore" component={ExploreScreen} options={{title: '탐색'}} />
       <Tab.Screen name="Search" component={SearchScreen} options={{title: '건물 검색'}} />
       <Tab.Screen name="AI" component={AISearchScreen} options={{title: 'AI 검색'}} />
@@ -25,7 +30,7 @@ function MainTabs() {
 
 export function AppNavigator() {
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenOptions={{headerTitleStyle: {fontFamily: fonts.bold}, headerBackTitleStyle: {fontFamily: fonts.medium}}}>
       <Stack.Screen
         name="MainTabs"
         component={MainTabs}
@@ -34,7 +39,7 @@ export function AppNavigator() {
       <Stack.Screen
         name="BuildingDetail"
         component={BuildingDetailScreen}
-        options={{title: '건물 상세'}}
+        options={{headerShown: false}}
       />
       <Stack.Screen
         name="FloorMap"
