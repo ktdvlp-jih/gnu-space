@@ -9,6 +9,7 @@ import {
 import type {BuildingSummary} from '../types/building';
 import {CampusMarker} from './CampusMarker';
 import {HereMarkers} from './HereMarkers';
+import {LocateIcon} from './icons';
 
 export interface MiniMapSite {
   name: string;
@@ -86,6 +87,15 @@ export function VirtualMiniMap({buildings, site, onSelect, top = 10, heading}: P
         <HereMarkers latitude={site.latitude} longitude={site.longitude} heading={heading} />
       </NaverMapView>
       <TouchableOpacity
+        style={styles.recenter}
+        onPress={() =>
+          ref.current?.animateCameraTo({latitude: site.latitude, longitude: site.longitude, zoom: expanded ? 16 : 15, duration: 300})
+        }
+        accessibilityRole="button"
+        accessibilityLabel="미니맵을 현재 위치로">
+        <LocateIcon size={15} color="#0b57b5" />
+      </TouchableOpacity>
+      <TouchableOpacity
         style={styles.toggle}
         onPress={() => setExpanded(e => !e)}
         accessibilityRole="button"
@@ -118,6 +128,22 @@ const styles = StyleSheet.create({
   hereWrap: {width: 30, height: 30, alignItems: 'center', justifyContent: 'center'},
   hereHalo: {position: 'absolute', width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(37,99,235,0.25)'},
   hereDot: {width: 16, height: 16, borderRadius: 8, backgroundColor: '#2563eb', borderWidth: 3, borderColor: '#fff'},
+  recenter: {
+    position: 'absolute',
+    right: 4,
+    bottom: 4,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#111827',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: {width: 0, height: 2},
+    elevation: 3,
+  },
   toggle: {
     position: 'absolute',
     left: 4,

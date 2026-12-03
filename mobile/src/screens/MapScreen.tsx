@@ -14,7 +14,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {BuildingSheet} from '../components/BuildingSheet';
 import {CampusSchematicMap} from '../components/CampusSchematicMap';
-import {CubeIcon, LayersIcon, LocateIcon, ScanIcon} from '../components/icons';
+import {LayersIcon, LocateIcon, ScanIcon} from '../components/icons';
 import {NaverCampusMap} from '../components/NaverCampusMap';
 import {NearbyPanel} from '../components/NearbyPanel';
 import {RouteBanner} from '../components/RouteBanner';
@@ -23,6 +23,7 @@ import {useBuildings, useNearbyBuildings} from '../hooks/useBuildings';
 import {buildNearbyCards, formatDistance} from '../lib/nearbyList';
 import {useRoute} from '../hooks/useRoute';
 import {useSensors} from '../hooks/useSensors';
+import {awayFromCampus, awayText} from '../lib/campus';
 import {smoothAzimuth} from '../lib/arHeading';
 import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
@@ -80,7 +81,11 @@ export function MapScreen() {
   const [panelHeight, setPanelHeight] = useState(300);
   const [schematicFocus, setSchematicFocus] = useState<number | undefined>(undefined);
   const [focus, setFocus] = useState<{latitude: number; longitude: number; nonce: number} | null>(null);
-  const center = location ?? GNU_CAMPUS;
+  // 캠퍼스에서 멀리 있으면(예: 다른 도시) 지도·주변 목록·길찾기 출발은 캠퍼스 중심 기준으로 한다
+  const away = awayFromCampus(location);
+  const campusLocation = away === null ? location : null;
+  const center = campusLocation ?? GNU_CAMPUS;
+  const awayNote = away === null ? undefined : `현재 위치가 캠퍼스에서 ${awayText(away)} 떨어져 있어 캠퍼스 중심 기준으로 보여 드려요.`;
   const {data: nearby, isLoading: nearbyLoading} = useNearbyBuildings(center.latitude, center.longitude, 500);
   // 가장 가까운 5곳만 지도에 이름+거리 라벨을 크게 보여 준다
   const labels = useMemo(() => {
@@ -108,10 +113,10 @@ export function MapScreen() {
 
   const initialRegion = useMemo(
     () =>
-      location
-        ? {...location, latitudeDelta: 0.008, longitudeDelta: 0.008}
+      campusLocation
+        ? {...campusLocation, latitudeDelta: 0.008, longitudeDelta: 0.008}
         : GNU_CAMPUS,
-    [location],
+    [campusLocation],
   );
 
   if (isLoading) {
@@ -181,7 +186,9 @@ export function MapScreen() {
             <MapButton
               label="내 위치로 이동"
               onPress={() => {
-                if (style === 'map') {
+                if (away !== null) {
+                  Alert.alert('내 위치', `현재 위치가 캠퍼스에서 ${awayText(away)} 떨어져 있어 캠퍼스 지도에 표시할 수 없습니다.`);
+                } else if (style === 'map') {
                   setFocus({...center, nonce: Date.now()});
                 } else if (location) {
                   setSchematicFocus(Date.now());
@@ -190,10 +197,6 @@ export function MapScreen() {
                 }
               }}>
               <LocateIcon color={colors.primary} />
-            </MapButton>
-            <Divider />
-            <MapButton label="AR 현장 모드로 전환" onPress={() => setExploreMode('ar')}>
-              <CubeIcon />
             </MapButton>
           </Glass>
         )}
@@ -204,21 +207,29 @@ export function MapScreen() {
               destinationName={destinationName}
               route={route ?? undefined}
               error={routeQuery.error}
-              fromCampusCenter={location === null}
+              fromCampusCenter={campusLocation === null}
+              awayMeters={away}
               top={top + 8}
               onRetry={() => routeQuery.refetch()}
               onClose={() => setRouteTargetId(null)}
             />
             <Glass radius={radius.sheet} style={{position: 'absolute', left: 12, right: 12, bottom: tabBottom, padding: 12, gap: 8}}>
-              <PillButton
-                label="AR로 안내받기"
-                height={56}
-                size={17}
-                icon={<ScanIcon color="#fff" />}
-                onPress={() => setExploreMode('ar')}
-                style={{shadowColor: colors.primary, shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: {width: 0, height: 8}}}
-              />
-              <PillButton label="가상으로 미리 걷기" variant="soft" height={44} size={14} onPress={() => setExploreMode('ar-virtual')} />
+              {/* 캠퍼스에서 멀면 현장 AR 안내는 쓸 수 없으니 가상 걷기만 보여 준다 */}
+              {away === null ? (
+                <>
+                  <PillButton
+                    label="AR로 안내받기"
+                    height={56}
+                    size={17}
+                    icon={<ScanIcon color="#fff" />}
+                    onPress={() => setExploreMode('ar')}
+                    style={{shadowColor: colors.primary, shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: {width: 0, height: 8}}}
+                  />
+                  <PillButton label="가상으로 미리 걷기" variant="soft" height={44} size={14} onPress={() => setExploreMode('ar-virtual')} />
+                </>
+              ) : (
+                <PillButton label="가상으로 미리 걷기" height={56} size={17} icon={<ScanIcon color="#fff" />} onPress={() => setExploreMode('ar-virtual')} />
+              )}
             </Glass>
           </>
         ) : (
@@ -231,6 +242,7 @@ export function MapScreen() {
             onOpenFloors={id => navigation.navigate('BuildingDetail', {buildingId: id})}
             onRoute={startRoute}
             onHeight={setPanelHeight}
+            note={awayNote}
           />
         )}
         {selected && !routing ? (

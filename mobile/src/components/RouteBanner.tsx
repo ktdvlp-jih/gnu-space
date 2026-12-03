@@ -1,6 +1,7 @@
 import React from 'react';
 import {ActivityIndicator, TouchableOpacity, View} from 'react-native';
 import {routeErrorMessage} from '../api/routes';
+import {awayText} from '../lib/campus';
 import {formatWalkTime} from '../lib/route';
 import {formatDistance} from '../lib/nearbyList';
 import {colors, radius} from '../theme/tokens';
@@ -15,13 +16,15 @@ interface Props {
   error: unknown;
   /** 현재 위치를 몰라 캠퍼스 중심에서 출발한 경우 */
   fromCampusCenter: boolean;
+  /** 캠퍼스에서 멀리 있으면 그 거리(m) */
+  awayMeters?: number | null;
   top: number;
   onRetry: () => void;
   onClose: () => void;
 }
 
 /** 지도 위쪽의 길찾기 안내(거리·시간·계단·출처). 경로 선은 지도가 그린다. */
-export function RouteBanner({destinationName, route, error, fromCampusCenter, top, onRetry, onClose}: Props) {
+export function RouteBanner({destinationName, route, error, fromCampusCenter, awayMeters = null, top, onRetry, onClose}: Props) {
   return (
     <Glass radius={radius.sheet} style={{position: 'absolute', left: 12, right: 12, top, paddingVertical: 16, paddingLeft: 20, paddingRight: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8}}>
       <View style={{flex: 1, gap: 4}}>
@@ -66,7 +69,9 @@ export function RouteBanner({destinationName, route, error, fromCampusCenter, to
         )}
         {fromCampusCenter ? (
           <AppText size={12} color={colors.warn} style={{marginTop: 2}}>
-            현재 위치를 확인하지 못해 캠퍼스 중심에서 출발합니다.
+            {awayMeters !== null
+              ? `캠퍼스에서 ${awayText(awayMeters)} 떨어져 있어 캠퍼스 중심에서 출발하는 경로를 보여 드려요.`
+              : '현재 위치를 확인하지 못해 캠퍼스 중심에서 출발합니다.'}
           </AppText>
         ) : null}
       </View>

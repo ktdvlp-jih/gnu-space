@@ -1,5 +1,5 @@
-import React from 'react';
-import {ScrollView, TouchableOpacity, View} from 'react-native';
+import React, {useState} from 'react';
+import {Animated, ScrollView, TouchableOpacity, View} from 'react-native';
 import {useFloorInfo} from '../hooks/useBuildings';
 import {attribution, hasFloorInfo} from '../lib/floorInfo';
 import {colors, radius} from '../theme/tokens';
@@ -8,6 +8,7 @@ import {AppText} from '../ui/AppText';
 import {BuildingPhoto} from '../ui/BuildingPhoto';
 import {Glass} from '../ui/Glass';
 import {PillButton} from '../ui/PillButton';
+import {useSheetSwipe} from '../ui/useSheetSwipe';
 import {CloseIcon, RouteIcon, WifiIcon} from './icons';
 
 interface Props {
@@ -21,9 +22,17 @@ interface Props {
 /** 지도 위에 떠 있는 건물 요약 시트. 층별 안내는 수집 데이터가 있을 때만 보여 준다. */
 export function BuildingSheet({building, bottom, onClose, onOpenDetail, onRoute}: Props) {
   const {data: info} = useFloorInfo(building.id);
-  const floors = hasFloorInfo(info) ? info.floors.slice(0, 6) : [];
+  const [expanded, setExpanded] = useState(false);
+  const swipe = useSheetSwipe({
+    onSwipeUp: () => setExpanded(true),
+    onSwipeDown: () => (expanded ? setExpanded(false) : onClose()),
+  });
+  const floors = hasFloorInfo(info) ? (expanded ? info.floors : info.floors.slice(0, 3)) : [];
   return (
-    <Glass radius={radius.sheet} style={{position: 'absolute', left: 12, right: 12, bottom, maxHeight: '58%', padding: 16, gap: 12}}>
+    <Animated.View style={[{position: 'absolute', left: 12, right: 12, bottom, maxHeight: expanded ? '82%' : '58%'}, swipe.dragStyle]}>
+    <Glass radius={radius.sheet} style={{flexShrink: 1, paddingHorizontal: 16, paddingBottom: 16, gap: 12}}>
+      <View {...swipe.panHandlers} style={{gap: 8}}>
+      <View style={{alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(17,24,39,0.18)', marginTop: 10}} />
       <View style={{flexDirection: 'row', gap: 12, alignItems: 'flex-start'}}>
         <BuildingPhoto url={building.imageUrl} size="thumb" style={{width: 64, height: 64, borderRadius: radius.thumb}} />
         <View style={{flex: 1}}>
@@ -41,6 +50,7 @@ export function BuildingSheet({building, bottom, onClose, onOpenDetail, onRoute}
           style={{width: 44, height: 44, borderRadius: radius.pill, backgroundColor: 'rgba(17,24,39,0.06)', alignItems: 'center', justifyContent: 'center'}}>
           <CloseIcon />
         </TouchableOpacity>
+      </View>
       </View>
       {building.wifi ? (
         <View style={{flexDirection: 'row'}}>
@@ -79,5 +89,6 @@ export function BuildingSheet({building, bottom, onClose, onOpenDetail, onRoute}
         </ScrollView>
       ) : null}
     </Glass>
+    </Animated.View>
   );
 }

@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, TouchableOpacity, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -62,7 +62,7 @@ export function AISearchScreen() {
   };
 
   const live: Turn | null = streaming || state.status === 'error' ? {q: state.question, a: state.answer} : null;
-  const turns = useMemo(() => (live ? [...history, live] : history), [history, live]);
+  const turns = live ? [...history, live] : history;
   // 입력창(56) + 탭바 위 여백
   const inputBottom = tabBottom + 66 + 12;
 

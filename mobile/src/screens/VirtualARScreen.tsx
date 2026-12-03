@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Dimensions, FlatList, PanResponder, StyleSheet, TouchableOpacity, View} from 'react-native';
+import {Animated, Dimensions, FlatList, LayoutAnimation, PanResponder, StyleSheet, TouchableOpacity, View} from 'react-native';
 import {ArOverlay, distanceBackground} from '../components/ArOverlay';
 import {DistanceChips} from '../components/DistanceChips';
 import {CompassIcon, PinIcon} from '../components/icons';
@@ -24,17 +24,24 @@ import {BuildingPhoto} from '../ui/BuildingPhoto';
 import {Chip} from '../ui/Chip';
 import {Glass} from '../ui/Glass';
 import {useFloatingInsets} from '../ui/useFloatingInsets';
+import {useSheetSwipe} from '../ui/useSheetSwipe';
 import {useExploreTop} from './ExploreScreen';
 
 /** 가좌캠퍼스 중심(기본 가상 위치) */
 const CAMPUS_CENTER = {name: '캠퍼스 중심', latitude: 35.1532, longitude: 128.0986};
 const DEG_PER_PX = 0.25;
+/** 위치를 고른 뒤 거리뷰가 새 지점을 알려 주지 않으면(같은 지점) 이 시간 뒤 지금 지점을 도착으로 본다 */
+const ARRIVAL_TIMEOUT_MS = 5000;
+/** 고른 곳과 촬영 지점이 이보다 멀면 그 사실을 알려 준다 */
+const FAR_ARRIVAL_METERS = 100;
+/** 고른 지점이 촬영 지점에서 이보다 가까우면 방향을 돌리지 않는다 */
+const FACE_MIN_METERS = 5;
 /** 하단 시트 높이(px) — 라벨이 시트 밑으로 들어가지 않게 구간 계산에 쓴다 */
-const SHEET_HEIGHT = 176;
+const SHEET_HEIGHT = 192;
 /** 길안내 중 아래 종료 시트 높이(px) */
 const HUD_SHEET_HEIGHT = 100;
 /** 접은 시트(손잡이 + 머리줄) 높이(px) */
-const SHEET_COLLAPSED = 64;
+const SHEET_COLLAPSED = 80;
 
 type PanoState = 'on' | 'off';
 
@@ -49,6 +56,7 @@ export function VirtualARScreen() {
   const [turnTo, setTurnTo] = useState<{azimuth: number; nonce: number} | null>(null);
   const [showSites, setShowSites] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(true);
+  const sheetSwipe = useSheetSwipe({onSwipeUp: () => setSheetOpen(true), onSwipeDown: () => setSheetOpen(false)});
   const [pano, setPano] = useState<PanoState>(NAVER_PANORAMA_ENABLED ? 'on' : 'off');
   // 키가 없어서 거리뷰를 못 쓰는 경우를 화면에 분명히 알린다(조용히 시뮬레이션만 보이면 고장으로 오해한다)
   const [panoNote, setPanoNote] = useState<string | null>(
@@ -112,7 +120,53 @@ export function VirtualARScreen() {
     [],
   );
 
+  // 위치를 고르면 거리뷰는 가장 가까운 촬영 지점으로 이동한다. 그 지점을 알기 전까지는 지금 위치를 유지하고
+  // (건물 안 좌표로 라벨·미니맵을 먼저 옮기면 두 번 움직여 보인다), 도착하면 고른 건물 쪽을 바라본다.
+  const pendingTarget = useRef<{latitude: number; longitude: number; face: boolean} | null>(null);
+  const arrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viewerRef = useRef(viewerPos);
+  viewerRef.current = viewerPos;
+  const finishArrival = useCallback((at: {latitude: number; longitude: number}) => {
+    const target = pendingTarget.current;
+    if (!target) {
+      return;
+    }
+    pendingTarget.current = null;
+    if (arrivalTimer.current) {
+      clearTimeout(arrivalTimer.current);
+    }
+    const gap = haversineMeters(at.latitude, at.longitude, target.latitude, target.longitude);
+    if (gap > FAR_ARRIVAL_METERS) {
+      setPanoNote(`고른 곳 가까이에는 거리뷰가 없어 약 ${Math.round(gap)}m 떨어진 지점에서 보여 드려요`);
+    }
+    if (target.face && gap > FACE_MIN_METERS) {
+      const bearing = wrap360(bearingDegrees(at.latitude, at.longitude, target.latitude, target.longitude));
+      setAzimuth(bearing);
+      setTurnTo({azimuth: bearing, nonce: Date.now()});
+    }
+  }, []);
+  const onPanoPosition = useCallback(
+    (latitude: number, longitude: number) => {
+      setViewerPos({latitude, longitude});
+      if (!pendingTarget.current) {
+        setPanoNote(null); // 거리뷰 안에서 이동하면 도착 안내는 지운다
+      }
+      finishArrival({latitude, longitude});
+    },
+    [finishArrival],
+  );
+  useEffect(
+    () => () => {
+      if (arrivalTimer.current) {
+        clearTimeout(arrivalTimer.current);
+      }
+    },
+    [],
+  );
+
   const onUnavailable = useCallback((reason: 'authFailed' | 'noCoverage' | 'error', detail?: string) => {
+    pendingTarget.current = null;
+    setViewerPos(null); // 거리뷰가 없으면 고른 좌표를 그대로 기준으로 삼는다
     setPano('off');
     setPanoNote(
       reason === 'noCoverage'
@@ -126,7 +180,22 @@ export function VirtualARScreen() {
   const onSelect = (s: typeof CAMPUS_CENTER) => {
     setSite(s);
     setPosNonce(n => n + 1); // 같은 위치를 다시 골라도 거리뷰를 그 위치로 되돌린다
-    setViewerPos(null); // 새로 고른 위치가 기준이 된다(거리뷰가 이동하면 다시 따라간다)
+    if (arrivalTimer.current) {
+      clearTimeout(arrivalTimer.current);
+    }
+    pendingTarget.current = NAVER_PANORAMA_ENABLED
+      ? {latitude: s.latitude, longitude: s.longitude, face: s.name !== CAMPUS_CENTER.name}
+      : null;
+    if (pano === 'on') {
+      setViewerPos(prev => prev ?? {latitude: site.latitude, longitude: site.longitude});
+      arrivalTimer.current = setTimeout(() => {
+        if (viewerRef.current) {
+          finishArrival(viewerRef.current);
+        }
+      }, ARRIVAL_TIMEOUT_MS);
+    } else {
+      setViewerPos(null); // 거리뷰를 새로 띄우면 고른 좌표에서 시작한다
+    }
     // 위치를 바꾸면 거리뷰를 다시 시도한다(이전 위치의 커버리지 없음이 영구적이지 않도록)
     if (NAVER_PANORAMA_ENABLED) {
       setPano('on');
@@ -241,7 +310,7 @@ export function VirtualARScreen() {
             onAzimuth={setAzimuth}
             labels={panoLabels}
             onFov={setFov}
-            onPosition={(la, lo) => setViewerPos({latitude: la, longitude: lo})}
+            onPosition={onPanoPosition}
             turnTo={turnTo}
             onUnavailable={onUnavailable}
           />
@@ -290,31 +359,38 @@ export function VirtualARScreen() {
             ) : null}
 
             {/* 하단 시트: 내 주변 건물(카드를 누르면 그 방향으로 시점 회전) / 위치 변경 */}
-            <Glass radius={radius.sheet} style={[styles.sheet, {bottom: aboveTabBar, height: sheetHeight}]}>
-              <TouchableOpacity
-                onPress={() => setSheetOpen(v => !v)}
-                accessibilityRole="button"
-                accessibilityLabel={sheetOpen ? '주변 건물 시트 접기' : '주변 건물 시트 펼치기'}
-                hitSlop={{top: 8, bottom: 8, left: 40, right: 40}}
-                style={styles.handleHit}>
-                <View style={styles.handle} />
-              </TouchableOpacity>
-              <View style={styles.sheetHead}>
-                <AppText weight="extrabold" size={17}>
-                  {showSites ? '가상 위치 선택' : `내 주변 건물 (${cards.length})`}
-                </AppText>
+            <Animated.View style={[styles.sheetWrap, {bottom: aboveTabBar}, sheetSwipe.dragStyle]}>
+            <Glass radius={radius.sheet} style={[styles.sheet, {height: sheetHeight}]}>
+              <View {...sheetSwipe.panHandlers}>
                 <TouchableOpacity
                   onPress={() => {
-                    setShowSites(v => !v);
-                    setSheetOpen(true);
+                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                    setSheetOpen(v => !v);
                   }}
                   accessibilityRole="button"
-                  style={styles.sheetAction}>
-                  {showSites ? null : <PinIcon color={colors.primary} />}
-                  <AppText weight="bold" size={14} color={colors.primary}>
-                    {showSites ? '건물 목록' : '위치 변경'}
-                  </AppText>
+                  accessibilityLabel={sheetOpen ? '주변 건물 시트 접기' : '주변 건물 시트 펼치기'}
+                  accessibilityHint="위아래로 밀어서 펼치거나 접을 수 있습니다"
+                  hitSlop={{top: 8, bottom: 8, left: 60, right: 60}}
+                  style={styles.handleHit}>
+                  <View style={styles.handle} />
                 </TouchableOpacity>
+                <View style={styles.sheetHead}>
+                  <AppText weight="extrabold" size={17}>
+                    {showSites ? '가상 위치 선택' : `내 주변 건물 (${cards.length})`}
+                  </AppText>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowSites(v => !v);
+                      setSheetOpen(true);
+                    }}
+                    accessibilityRole="button"
+                    style={styles.sheetAction}>
+                    {showSites ? null : <PinIcon color={colors.primary} />}
+                    <AppText weight="bold" size={14} color={colors.primary}>
+                      {showSites ? '건물 목록' : '위치 변경'}
+                    </AppText>
+                  </TouchableOpacity>
+                </View>
               </View>
               {!sheetOpen ? null : showSites ? (
                 <FlatList
@@ -358,6 +434,7 @@ export function VirtualARScreen() {
                 />
               )}
             </Glass>
+            </Animated.View>
           </>
         )}
       </View>
@@ -375,8 +452,9 @@ const styles = StyleSheet.create({
   pill: {height: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8},
   shadowText: {textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3},
   note: {marginTop: 2},
-  sheet: {position: 'absolute', left: 12, right: 12, paddingTop: 4, paddingBottom: 16, overflow: 'hidden'},
-  handleHit: {alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 24},
+  sheetWrap: {position: 'absolute', left: 12, right: 12},
+  sheet: {paddingTop: 4, paddingBottom: 10, overflow: 'hidden'},
+  handleHit: {alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 40},
   handle: {width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(17,24,39,0.18)'},
   sheetHead: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 16, paddingRight: 8},
   sheetAction: {height: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 4},

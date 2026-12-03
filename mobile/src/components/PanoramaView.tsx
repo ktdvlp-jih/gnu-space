@@ -50,6 +50,8 @@ export function PanoramaView({latitude, longitude, nonce, onAzimuth, labels, onF
     [],
   );
 
+  /** 거리뷰가 한 번이라도 정상 표시됐는가 */
+  const shown = useRef(false);
   // 방위·시야각 상태 갱신은 STATE_MS 에 한 번만(마지막 값은 반드시 반영)
   const pending = useRef<{az: number; fov: number} | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -70,7 +72,10 @@ export function PanoramaView({latitude, longitude, nonce, onAzimuth, labels, onF
     }
   }, []);
 
+  // 페이지가 준비되기 전에 바뀐 위치는 사라지므로(예: 상세 화면의 'AR로 보기'), ready 때 마지막 위치를 다시 보낸다
+  const latestPosition = useRef({latitude, longitude});
   useEffect(() => {
+    latestPosition.current = {latitude, longitude};
     ref.current?.injectJavaScript(buildSetPositionScript(latitude, longitude));
   }, [latitude, longitude, nonce]);
 
@@ -105,6 +110,10 @@ export function PanoramaView({latitude, longitude, nonce, onAzimuth, labels, onF
       return;
     }
     if (m.type === 'ready') {
+      const p = latestPosition.current;
+      if (p.latitude !== initial.current.latitude || p.longitude !== initial.current.longitude) {
+        ref.current?.injectJavaScript(buildSetPositionScript(p.latitude, p.longitude));
+      }
       ref.current?.injectJavaScript(buildSetLabelsScript(latestLabels.current));
     } else if (m.type === 'pov') {
       const az = panToAzimuth(m.pan);
@@ -115,7 +124,13 @@ export function PanoramaView({latitude, longitude, nonce, onAzimuth, labels, onF
       }
     } else if (m.type === 'position') {
       onPosition?.(m.lat, m.lon);
-    } else if (m.type === 'status' && !isPanoramaAvailable(m.status)) {
+    } else if (m.type === 'status' && isPanoramaAvailable(m.status)) {
+      shown.current = true;
+    } else if (m.type === 'status') {
+      // 이미 거리뷰가 보이는 중의 이동 실패(그 방향에 촬영 지점 없음)는 지금 화면을 유지한다
+      if (shown.current) {
+        return;
+      }
       if (__DEV__) {
         console.warn('[panorama] status', m.status);
       }

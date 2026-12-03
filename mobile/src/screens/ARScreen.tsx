@@ -24,6 +24,7 @@ import {ArOverlay} from '../components/ArOverlay';
 import {DistanceChips} from '../components/DistanceChips';
 import {RouteHud} from '../components/RouteHud';
 import {useRouteGuide} from '../hooks/useRouteGuide';
+import {awayFromCampus, awayText} from '../lib/campus';
 import {haversineMeters} from '../lib/geo';
 import {useAppStore} from '../store/useAppStore';
 import {AppText} from '../ui/AppText';
@@ -229,6 +230,7 @@ export function ARScreen() {
                 {ar.phase === 'native'
                   ? `AR 세션(${tracking})`
                   : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}
+                {awayFromCampus(location) !== null ? ` · 캠퍼스에서 ${awayText(awayFromCampus(location)!)} (AR 가상으로 체험하세요)` : ''}
                 {inside ? ` · ${inside}` : ''} · 방위 {smoothAz.toFixed(0)}° · 보이는 건물 {overlay.markers.length}
               </AppText>
             </Glass>
