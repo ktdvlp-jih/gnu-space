@@ -8,6 +8,7 @@ import {
 } from '@mj-studio/react-native-naver-map';
 import type {BuildingSummary} from '../types/building';
 import {CampusMarker} from './CampusMarker';
+import {HereMarkers} from './HereMarkers';
 import {regionForRoute} from '../lib/route';
 import type {WalkingRoute} from '../types/route';
 
@@ -22,6 +23,9 @@ interface Props {
   labels?: Record<number, string>;
   /** 길찾기 경로. 목적지가 바뀌면 경로 전체가 보이도록 카메라를 옮긴다 */
   route?: WalkingRoute | null;
+  /** 현재 위치(모르면 null)와 바라보는 방향(모르면 null) */
+  here?: {latitude: number; longitude: number} | null;
+  heading?: number | null;
   /** 네이버 로고 위치(위에서 px) — 떠 있는 패널에 가리지 않게 왼쪽 위에 둔다(이용약관: 로고 표시) */
   logoTop?: number;
   /** 선택된 건물(마커를 크게·앞으로) */
@@ -34,7 +38,7 @@ interface Props {
  * 네이버 지도 네이티브 SDK(@mj-studio/react-native-naver-map) 기반 캠퍼스 지도.
  * 키가 없으면 이 컴포넌트를 렌더하지 않는다(MapScreen 이 react-native-maps 로 대체).
  */
-export function NaverCampusMap({buildings, center, onSelect, onAuthFailed, labels, focus, selectedId, route, logoTop = 120}: Props) {
+export function NaverCampusMap({buildings, center, onSelect, onAuthFailed, labels, focus, selectedId, route, logoTop = 120, here = null, heading = null}: Props) {
   const ref = useRef<NaverMapViewRef>(null);
   useEffect(() => {
     if (focus) {
@@ -106,6 +110,7 @@ export function NaverCampusMap({buildings, center, onSelect, onAuthFailed, label
           </NaverMapMarkerOverlay>
         );
       })}
+      {here ? <HereMarkers latitude={here.latitude} longitude={here.longitude} heading={heading} /> : null}
     </NaverMapView>
   );
 }

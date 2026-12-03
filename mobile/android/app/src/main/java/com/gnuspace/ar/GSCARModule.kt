@@ -56,6 +56,8 @@ class GSCARModule(
     fun getSensorData(promise: Promise) {
         val map = Arguments.createMap()
         map.putDouble("azimuth", azimuth)
+        // 지도 방향 표시용: 회전 벡터의 방위(휴대폰 위쪽, 자북 기준 0~360). iOS 의 heading 과 같은 뜻.
+        map.putDouble("heading", (azimuth + 360.0) % 360.0)
         map.putDouble("pitch", pitch)
         map.putDouble("roll", roll)
         promise.resolve(map)

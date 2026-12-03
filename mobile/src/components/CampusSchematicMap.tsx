@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {PanResponder, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import Svg, {Circle, G, Path, Text as SvgText} from 'react-native-svg';
 import campusOsm from '../assets/campus-osm.json';
@@ -27,6 +27,14 @@ interface Props {
   onSelect: (building: BuildingSummary) => void;
   /** 길찾기 경로. 있으면 범례를 숨겨 안내 배너와 겹치지 않게 한다 */
   route?: WalkingRoute | null;
+  /** 현재 위치(모르면 null) — 파란 점으로 그린다 */
+  here?: {latitude: number; longitude: number} | null;
+  /** 바라보는 방향(0~360, 북쪽 기준). 도식은 북쪽이 위라 그대로 회전한다 */
+  heading?: number | null;
+  /** 값이 바뀔 때마다 현재 위치로 화면을 옮기고 확대한다(내 위치 버튼) */
+  focusNonce?: number;
+  /** 현재 위치가 도식 범위 밖일 때 */
+  onOutOfRange?: () => void;
   /** 떠 있는 위·아래 패널이 가리는 높이 — 범례·확대 버튼·출처를 그 안쪽에 둔다 */
   insetTop?: number;
   insetBottom?: number;
@@ -40,7 +48,7 @@ const MAX_ZOOM = 4;
  * 건물 핀은 DB 좌표이고, 핀이 속한 OSM 건물 외곽은 단과대 색으로 칠한다. 이미지 타일이나 학교 책자 그림은 쓰지 않는다.
  * 데이터 © OpenStreetMap contributors (ODbL) — 화면에 출처를 표기한다.
  */
-export function CampusSchematicMap({buildings, selectedId, onSelect, route, insetTop = 8, insetBottom = 8}: Props) {
+export function CampusSchematicMap({buildings, selectedId, onSelect, route, here = null, heading = null, focusNonce, onOutOfRange, insetTop = 8, insetBottom = 8}: Props) {
   const proj = useMemo(() => makeProjector(buildings, VIEW_W, 90), [buildings]);
 
   // 배경 path 들은 투영이 바뀔 때만 다시 만든다(종류별로 하나의 path 로 합쳐 SVG 요소 수를 줄인다)
@@ -147,6 +155,31 @@ export function CampusSchematicMap({buildings, selectedId, onSelect, route, inse
     setCenter(prev => clampCenter((prev ?? {x: W / 2, y: H / 2}).x, (prev ?? {x: W / 2, y: H / 2}).y, z));
   };
 
+  // 현재 위치(뷰박스 좌표). 도식 범위(가장자리 여백 포함) 밖이면 그리지 않는다.
+  const herePt = useMemo(() => {
+    if (!proj || !here) {
+      return null;
+    }
+    const p = proj.project(here.latitude, here.longitude);
+    return p.x >= 0 && p.x <= proj.width && p.y >= 0 && p.y <= proj.height ? p : null;
+  }, [proj, here]);
+
+  // 내 위치 버튼: 현재 위치를 가운데로, 최소 2.5배 확대
+  useEffect(() => {
+    if (focusNonce === undefined) {
+      return;
+    }
+    if (!herePt) {
+      onOutOfRange?.();
+      return;
+    }
+    const z = Math.max(zoomRef.current, 2.5);
+    setZoom(z);
+    setCenter(clampCenter(herePt.x, herePt.y, z));
+    // 버튼을 누를 때(nonce)만 실행한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusNonce]);
+
   const vbW = W / zoom;
   const vbH = H / zoom;
   const pinR = 17 / Math.pow(zoom, 0.6);
@@ -180,6 +213,17 @@ export function CampusSchematicMap({buildings, selectedId, onSelect, route, inse
                 <Path d={routePath} fill="none" stroke="#ffffff" strokeWidth={13 / Math.pow(zoom, 0.6)} strokeLinecap="round" strokeLinejoin="round" />
                 <Path d={routePath} fill="none" stroke="#0b57b5" strokeWidth={8 / Math.pow(zoom, 0.6)} strokeLinecap="round" strokeLinejoin="round" />
               </>
+            ) : null}
+            {herePt ? (
+              <G x={herePt.x} y={herePt.y}>
+                {heading !== null ? (
+                  <G rotation={heading} scale={1.6 / Math.pow(zoom, 0.6)}>
+                    <Path d="M0 0 L-18 -28 A34 34 0 0 1 18 -28 Z" fill="#2563eb" fillOpacity={0.28} />
+                  </G>
+                ) : null}
+                <Circle r={34 / Math.pow(zoom, 0.6)} fill="#2563eb" fillOpacity={0.18} />
+                <Circle r={13 / Math.pow(zoom, 0.6)} fill="#2563eb" stroke="#fff" strokeWidth={5 / Math.pow(zoom, 0.6)} />
+              </G>
             ) : null}
             {scene.pins.map(({b, x, y}) => {
               const on = b.id === selectedId;

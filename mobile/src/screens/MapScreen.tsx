@@ -1,6 +1,7 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Text,
   TouchableOpacity,
@@ -21,6 +22,8 @@ import {NAVER_NATIVE_MAP_ENABLED} from '../config/naver';
 import {useBuildings, useNearbyBuildings} from '../hooks/useBuildings';
 import {buildNearbyCards, formatDistance} from '../lib/nearbyList';
 import {useRoute} from '../hooks/useRoute';
+import {useSensors} from '../hooks/useSensors';
+import {smoothAzimuth} from '../lib/arHeading';
 import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
 import type {MainTabParamList, RootStackParamList} from '../navigation/types';
@@ -52,6 +55,18 @@ export function MapScreen() {
   const routing = routeTargetId !== null;
   const active = useSessionActive();
   const {location} = useUserLocation(routing, !routing || active);
+  // 바라보는 방향(나침반). 화면이 활성일 때만 읽고, 나침반이 없으면(시뮬레이터) 표시하지 않는다.
+  const {sensor} = useSensors(active);
+  const smoothed = useRef<number | null>(null);
+  const heading = useMemo(() => {
+    const h = sensor.heading;
+    if (h === undefined || h < 0) {
+      smoothed.current = null;
+      return null;
+    }
+    smoothed.current = smoothAzimuth(smoothed.current, h, 0.35);
+    return Math.round(smoothed.current);
+  }, [sensor.heading]);
   // 네이버 SDK 인증에 실패하면 Apple/Google 지도로 전환한다(앱이 빈 화면이 되지 않게)
   const [naverFailed, setNaverFailed] = useState(false);
   const onNaverAuthFailed = useCallback(() => setNaverFailed(true), []);
@@ -63,6 +78,7 @@ export function MapScreen() {
   const exploreTop = useExploreTop();
   // 주변 건물 시트 높이(접기·펼치기에 따라 바뀜) — 도식 지도의 확대 버튼·출처를 그 위에 둔다
   const [panelHeight, setPanelHeight] = useState(300);
+  const [schematicFocus, setSchematicFocus] = useState<number | undefined>(undefined);
   const [focus, setFocus] = useState<{latitude: number; longitude: number; nonce: number} | null>(null);
   const center = location ?? GNU_CAMPUS;
   const {data: nearby, isLoading: nearbyLoading} = useNearbyBuildings(center.latitude, center.longitude, 500);
@@ -129,6 +145,10 @@ export function MapScreen() {
             buildings={buildings ?? []}
             selectedId={selectedId ?? routeTargetId}
             route={route}
+            here={location}
+            heading={heading}
+            focusNonce={schematicFocus}
+            onOutOfRange={() => Alert.alert('내 위치', '현재 위치가 캠퍼스 도식 지도 범위 밖입니다.')}
             insetTop={exploreTop}
             insetBottom={routing ? tabBottom + 140 : aboveTabBar + panelHeight}
             onSelect={b => setSelectedId(b.id)}
@@ -141,6 +161,8 @@ export function MapScreen() {
             selectedId={selectedId ?? routeTargetId}
             route={route}
             focus={focus}
+            here={location}
+            heading={heading}
             logoTop={routing ? top + 220 : exploreTop}
             onSelect={id => setSelectedId(id)}
             onAuthFailed={onNaverAuthFailed}
@@ -155,14 +177,20 @@ export function MapScreen() {
               onPress={() => setStyle(st => (st === 'map' ? 'schematic' : 'map'))}>
               <LayersIcon color={style === 'schematic' ? colors.primary : colors.text} />
             </MapButton>
-            {style === 'map' ? (
-              <>
-                <Divider />
-                <MapButton label="내 위치로 이동" onPress={() => setFocus({...center, nonce: Date.now()})}>
-                  <LocateIcon color={colors.primary} />
-                </MapButton>
-              </>
-            ) : null}
+            <Divider />
+            <MapButton
+              label="내 위치로 이동"
+              onPress={() => {
+                if (style === 'map') {
+                  setFocus({...center, nonce: Date.now()});
+                } else if (location) {
+                  setSchematicFocus(Date.now());
+                } else {
+                  Alert.alert('내 위치', '현재 위치를 확인할 수 없습니다. 위치 권한을 확인하세요.');
+                }
+              }}>
+              <LocateIcon color={colors.primary} />
+            </MapButton>
             <Divider />
             <MapButton label="AR 현장 모드로 전환" onPress={() => setExploreMode('ar')}>
               <CubeIcon />

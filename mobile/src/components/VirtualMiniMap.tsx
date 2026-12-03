@@ -6,9 +6,9 @@ import {
   NaverMapView,
   type NaverMapViewRef,
 } from '@mj-studio/react-native-naver-map';
-import Svg, {Path} from 'react-native-svg';
 import type {BuildingSummary} from '../types/building';
 import {CampusMarker} from './CampusMarker';
+import {HereMarkers} from './HereMarkers';
 
 export interface MiniMapSite {
   name: string;
@@ -83,38 +83,7 @@ export function VirtualMiniMap({buildings, site, onSelect, top = 10, heading}: P
             <CampusMarker name={b.name} college={b.college} size={22} />
           </NaverMapMarkerOverlay>
         ))}
-        {/* 바라보는 방향: 부채꼴(위쪽 = 북쪽 기준 0°). 지도는 회전하지 않으므로 마커 각도 = 방위각 */}
-        {heading !== undefined ? (
-          <NaverMapMarkerOverlay
-            latitude={site.latitude}
-            longitude={site.longitude}
-            width={64}
-            height={64}
-            anchor={{x: 0.5, y: 0.5}}
-            angle={heading}
-            zIndex={9}
-            isForceShowIcon>
-            <View key="cone" collapsable={false} style={styles.coneWrap}>
-              <Svg width={64} height={64} viewBox="0 0 64 64">
-                <Path d="M32 32 L14 4 A34 34 0 0 1 50 4 Z" fill="#2563eb" fillOpacity={0.28} />
-              </Svg>
-            </View>
-          </NaverMapMarkerOverlay>
-        ) : null}
-        {/* 현재 위치: 파란 점 + 흰 테두리 + 옅은 후광 */}
-        <NaverMapMarkerOverlay
-          latitude={site.latitude}
-          longitude={site.longitude}
-          width={30}
-          height={30}
-          anchor={{x: 0.5, y: 0.5}}
-          zIndex={10}
-          isForceShowIcon>
-          <View key="here" collapsable={false} style={styles.hereWrap}>
-            <View style={styles.hereHalo} />
-            <View style={styles.hereDot} />
-          </View>
-        </NaverMapMarkerOverlay>
+        <HereMarkers latitude={site.latitude} longitude={site.longitude} heading={heading} />
       </NaverMapView>
       <TouchableOpacity
         style={styles.toggle}

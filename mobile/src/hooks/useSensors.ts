@@ -5,6 +5,8 @@ export interface SensorData {
   azimuth: number;
   pitch: number;
   roll: number;
+  /** 나침반 방향(휴대폰 위쪽, 0~360). iOS 진북(없으면 자북)·Android 자북. 나침반이 없으면(시뮬레이터) -1 또는 없음 */
+  heading?: number;
 }
 
 interface ARModuleInterface {
