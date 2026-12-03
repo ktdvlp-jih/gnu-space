@@ -19,3 +19,11 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// 네이버 지도 Android SDK(com.naver.maps:map-sdk)는 네이버 전용 Maven 저장소에만 있다
+// (@mj-studio/react-native-naver-map 이 의존). 없으면 릴리스 빌드에서 의존성을 찾지 못한다.
+allprojects {
+    repositories {
+        maven { url "https://repository.map.naver.com/archive/maven" }
+    }
+}
