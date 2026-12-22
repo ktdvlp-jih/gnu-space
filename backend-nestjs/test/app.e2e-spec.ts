@@ -425,11 +425,12 @@ describe('App (e2e)', () => {
       const ids = f4.layout.rooms.map((r: { id: string }) => r.id);
       // DB(department)에 있는 호실은 4층 도식에 있어야 호실 → 방 강조가 동작한다
       expect(ids).toEqual(expect.arrayContaining(['408', '415']));
-      // 다만 2018 레거시 자료이고 현재 사용이 확인되지 않았으므로 '확실'로 표시하지 않는다
-      for (const r of f4.layout.rooms.filter((x: { id: string }) => ['408', '415'].includes(x.id))) {
-        expect(r.source).toBe('legacy-db-2018');
-        expect(r.confidence).toBe('low');
-      }
+      // 408호는 현재도 있음을 확인했고(2026-12-22), 415호는 2018 레거시 자료뿐이라 '확실'로 표시하지 않는다
+      const byId = (id: string) => f4.layout.rooms.find((x: { id: string }) => x.id === id);
+      expect(byId('408').confidence).toBe('high');
+      expect(byId('408').source).toContain('owner-confirmed');
+      expect(byId('415').confidence).toBe('low');
+      expect(byId('415').source).toBe('legacy-db-2018');
       for (const p of res.body) {
         expect(p.layout.note).toContain('2018년 자료');
       }
