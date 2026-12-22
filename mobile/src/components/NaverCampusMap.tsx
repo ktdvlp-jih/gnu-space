@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 import {
   addNaverMapAuthFailureListener,
   NaverMapMarkerOverlay,
@@ -65,27 +65,11 @@ export function NaverCampusMap({buildings, center, onSelect, onAuthFailed, label
     return () => sub.remove();
   }, [onAuthFailed]);
 
-  return (
-    <NaverMapView
-      ref={ref}
-      style={{flex: 1}}
-      initialCamera={{latitude: center.latitude, longitude: center.longitude, zoom: 16}}
-      isShowLocationButton={false}
-      isShowZoomControls={false}
-      isShowScaleBar={false}
-      logoAlign="TopLeft"
-      logoMargin={{top: logoTop, left: 16}}
-      isShowCompass>
-      {route && route.points.length >= 2 ? (
-        <NaverMapPathOverlay
-          coords={route.points}
-          width={7}
-          color="#0b57b5"
-          outlineWidth={2}
-          outlineColor="#ffffff"
-        />
-      ) : null}
-      {buildings.map(b => {
+  // 마커 58개는 건물·라벨·선택이 바뀔 때만 다시 만든다 — 위치·방향 갱신(0.2초마다)이나 시트 상태로 지도 화면이 다시 그려질 때
+  // 마커 그림(커스텀 뷰)을 매번 다시 찍지 않게
+  const markers = useMemo(
+    () =>
+      buildings.map(b => {
         const label = labels?.[b.id];
         const selected = b.id === selectedId;
         const size = selected ? 44 : label ? 36 : 30;
@@ -109,7 +93,31 @@ export function NaverCampusMap({buildings, center, onSelect, onAuthFailed, label
             <CampusMarker name={b.name} college={b.college} size={size} selected={selected} />
           </NaverMapMarkerOverlay>
         );
-      })}
+      }),
+    [buildings, labels, selectedId, onSelect],
+  );
+
+  return (
+    <NaverMapView
+      ref={ref}
+      style={{flex: 1}}
+      initialCamera={{latitude: center.latitude, longitude: center.longitude, zoom: 16}}
+      isShowLocationButton={false}
+      isShowZoomControls={false}
+      isShowScaleBar={false}
+      logoAlign="TopLeft"
+      logoMargin={{top: logoTop, left: 16}}
+      isShowCompass>
+      {route && route.points.length >= 2 ? (
+        <NaverMapPathOverlay
+          coords={route.points}
+          width={7}
+          color="#0b57b5"
+          outlineWidth={2}
+          outlineColor="#ffffff"
+        />
+      ) : null}
+      {markers}
       {here ? <HereMarkers latitude={here.latitude} longitude={here.longitude} heading={heading} /> : null}
     </NaverMapView>
   );

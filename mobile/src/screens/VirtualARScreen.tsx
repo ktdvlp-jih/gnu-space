@@ -1,5 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Animated, Dimensions, FlatList, LayoutAnimation, PanResponder, StyleSheet, TouchableOpacity, View} from 'react-native';
+import {Dimensions, PanResponder, StyleSheet, View} from 'react-native';
+import {TouchableOpacity} from '@gorhom/bottom-sheet';
+import {FlatList} from 'react-native-gesture-handler';
 import {ArOverlay, distanceBackground} from '../components/ArOverlay';
 import {DistanceChips} from '../components/DistanceChips';
 import {CompassIcon, PinIcon} from '../components/icons';
@@ -18,13 +20,13 @@ import {type PanoLabelSet} from '../lib/panorama';
 import {haversineMeters, nearbyFromBuildings} from '../lib/geo';
 import {buildingKind, buildNearbyCards, formatDistance, type NearbyCard} from '../lib/nearbyList';
 import {useAppStore} from '../store/useAppStore';
-import {colors, radius, shadow} from '../theme/tokens';
+import {colors, radius} from '../theme/tokens';
 import {AppText} from '../ui/AppText';
 import {BuildingPhoto} from '../ui/BuildingPhoto';
+import {CampusSheet, type CampusSheetHandle} from '../ui/CampusSheet';
 import {Chip} from '../ui/Chip';
 import {Glass} from '../ui/Glass';
 import {useFloatingInsets} from '../ui/useFloatingInsets';
-import {useSheetSwipe} from '../ui/useSheetSwipe';
 import {useExploreTop} from './ExploreScreen';
 
 /** 가좌캠퍼스 중심(기본 가상 위치) */
@@ -36,12 +38,12 @@ const ARRIVAL_TIMEOUT_MS = 5000;
 const FAR_ARRIVAL_METERS = 100;
 /** 고른 지점이 촬영 지점에서 이보다 가까우면 방향을 돌리지 않는다 */
 const FACE_MIN_METERS = 5;
-/** 하단 시트 높이(px) — 라벨이 시트 밑으로 들어가지 않게 구간 계산에 쓴다 */
+/** 펼친 하단 시트에서 머리 부분 아래로 보이는 높이(가로 카드·칩 목록, px) */
+const SHEET_LIST_HEIGHT = 112;
+/** 펼친 하단 시트 높이(px, 처음 재기 전 추정) — 라벨이 시트 밑으로 들어가지 않게 구간 계산에 쓴다 */
 const SHEET_HEIGHT = 192;
 /** 길안내 중 아래 종료 시트 높이(px) */
 const HUD_SHEET_HEIGHT = 100;
-/** 접은 시트(손잡이 + 머리줄) 높이(px) */
-const SHEET_COLLAPSED = 80;
 
 type PanoState = 'on' | 'off';
 
@@ -55,8 +57,14 @@ export function VirtualARScreen() {
   const [azimuth, setAzimuth] = useState(0);
   const [turnTo, setTurnTo] = useState<{azimuth: number; nonce: number} | null>(null);
   const [showSites, setShowSites] = useState(false);
+  // 하단 시트(공통 시트): 펼침/접힘과 그 높이는 단계가 바뀌기 시작할 때 한 번만 받는다(끄는 동안에는 다시 그리지 않는다)
+  const sheet = useRef<CampusSheetHandle>(null);
   const [sheetOpen, setSheetOpen] = useState(true);
-  const sheetSwipe = useSheetSwipe({onSwipeUp: () => setSheetOpen(true), onSwipeDown: () => setSheetOpen(false)});
+  const [sheetHeight, setSheetHeight] = useState(SHEET_HEIGHT);
+  const onSheetIndex = useCallback((index: number, height: number) => {
+    setSheetOpen(index > 0);
+    setSheetHeight(height);
+  }, []);
   const [pano, setPano] = useState<PanoState>(NAVER_PANORAMA_ENABLED ? 'on' : 'off');
   // 키가 없어서 거리뷰를 못 쓰는 경우를 화면에 분명히 알린다(조용히 시뮬레이션만 보이면 고장으로 오해한다)
   const [panoNote, setPanoNote] = useState<string | null>(
@@ -217,7 +225,6 @@ export function VirtualARScreen() {
   // 시야각: 거리뷰는 시점 메시지의 fov(핀치 줌 반영), 시뮬레이션 배경은 기본값
   const fovDeg = (pano === 'on' ? fov : PANORAMA_DEFAULT_FOV) * PANORAMA_FOV_SCALE;
   // 라벨이 놓일 세로 구간: 위는 모드 세그먼트·알약(길안내 중에는 안내 카드), 아래는 하단 시트(접으면 머리줄만)
-  const sheetHeight = sheetOpen ? SHEET_HEIGHT : SHEET_COLLAPSED;
   const band = useMemo(
     () =>
       routing
@@ -296,6 +303,42 @@ export function VirtualARScreen() {
     [buildings],
   );
 
+  const toggleSheet = useCallback(() => sheet.current?.toggle(), []);
+  const toggleSites = useCallback(() => {
+    setShowSites(v => !v);
+    sheet.current?.expand();
+  }, []);
+  const sheetHeader = useMemo(
+    () => (
+      <View>
+        <TouchableOpacity
+          onPress={toggleSheet}
+          accessibilityRole="button"
+          accessibilityLabel={sheetOpen ? '주변 건물 시트 접기' : '주변 건물 시트 펼치기'}
+          accessibilityHint="위아래로 밀어서 펼치거나 접을 수 있습니다"
+          hitSlop={{top: 8, bottom: 8, left: 60, right: 60}}>
+          <View style={styles.handleHit}>
+            <View style={styles.handle} />
+          </View>
+        </TouchableOpacity>
+        <View style={styles.sheetHead}>
+          <AppText weight="extrabold" size={17}>
+            {showSites ? '가상 위치 선택' : `내 주변 건물 (${cards.length})`}
+          </AppText>
+          <TouchableOpacity onPress={toggleSites} accessibilityRole="button">
+            <View style={styles.sheetAction}>
+              {showSites ? null : <PinIcon color={colors.primary} />}
+              <AppText weight="bold" size={14} color={colors.primary}>
+                {showSites ? '건물 목록' : '위치 변경'}
+              </AppText>
+            </View>
+          </TouchableOpacity>
+        </View>
+      </View>
+    ),
+    [toggleSheet, toggleSites, sheetOpen, showSites, cards.length],
+  );
+
   return (
     <View style={styles.container}>
       <View
@@ -358,86 +401,58 @@ export function VirtualARScreen() {
               <VirtualMiniMap buildings={buildings ?? []} site={{name: site.name, ...here}} onSelect={onSelect} top={exploreTop + 64} heading={azimuth} />
             ) : null}
 
-            {/* 하단 시트: 내 주변 건물(카드를 누르면 그 방향으로 시점 회전) / 위치 변경 */}
-            <Animated.View style={[styles.sheetWrap, {bottom: aboveTabBar}, sheetSwipe.dragStyle]}>
-            <Glass radius={radius.sheet} style={[styles.sheet, {height: sheetHeight}]}>
-              <View {...sheetSwipe.panHandlers}>
-                <TouchableOpacity
-                  onPress={() => {
-                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                    setSheetOpen(v => !v);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={sheetOpen ? '주변 건물 시트 접기' : '주변 건물 시트 펼치기'}
-                  accessibilityHint="위아래로 밀어서 펼치거나 접을 수 있습니다"
-                  hitSlop={{top: 8, bottom: 8, left: 60, right: 60}}
-                  style={styles.handleHit}>
-                  <View style={styles.handle} />
-                </TouchableOpacity>
-                <View style={styles.sheetHead}>
-                  <AppText weight="extrabold" size={17}>
-                    {showSites ? '가상 위치 선택' : `내 주변 건물 (${cards.length})`}
-                  </AppText>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setShowSites(v => !v);
-                      setSheetOpen(true);
-                    }}
-                    accessibilityRole="button"
-                    style={styles.sheetAction}>
-                    {showSites ? null : <PinIcon color={colors.primary} />}
-                    <AppText weight="bold" size={14} color={colors.primary}>
-                      {showSites ? '건물 목록' : '위치 변경'}
-                    </AppText>
-                  </TouchableOpacity>
-                </View>
-              </View>
-              {!sheetOpen ? null : showSites ? (
-                <FlatList
-                  horizontal
-                  data={sites}
-                  keyExtractor={(x, i) => `${x.name}-${i}`}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.listPad}
-                  renderItem={({item}) => <Chip label={item.name} selected={item.name === site.name} onPress={() => onSelect(item)} />}
-                />
-              ) : (
-                <FlatList
-                  horizontal
-                  data={cards}
-                  keyExtractor={c => String(c.id)}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.listPad}
-                  ListEmptyComponent={
-                    <AppText color={colors.textSub} style={styles.empty}>
-                      {isLoading ? '주변 건물을 찾는 중…' : '주변 건물이 없습니다.'}
-                    </AppText>
-                  }
-                  renderItem={({item}) => (
-                    <TouchableOpacity style={styles.card} onPress={() => onCard(item)} accessibilityRole="button" accessibilityLabel={`${item.name} 방향으로 돌리기`}>
-                      <View>
-                        <BuildingPhoto url={item.imageUrl} size="thumb" style={styles.thumb} />
-                        <View style={styles.kind}>
-                          <KindIcon kind={buildingKind(item.name, item.college)} size={14} />
-                        </View>
-                      </View>
-                      <View style={styles.cardRow}>
-                        <AppText weight="extrabold" size={14} numberOfLines={1} style={styles.shrink}>
-                          {item.name}
-                        </AppText>
-                        <AppText weight="bold" size={12} color={colors.primary}>
-                          {formatDistance(item.distanceMeters)}
-                        </AppText>
-                      </View>
-                    </TouchableOpacity>
-                  )}
-                />
-              )}
-            </Glass>
-            </Animated.View>
           </>
         )}
       </View>
+      {/* 하단 시트: 내 주변 건물(카드를 누르면 그 방향으로 시점 회전) / 위치 변경.
+          거리뷰·드래그 회전 영역 밖(형제)에 두어 시트를 미는 동안 배경이 따라 돌지 않게 한다. */}
+      {routing ? null : (
+        <CampusSheet ref={sheet} top={exploreTop} bottom={aboveTabBar} header={sheetHeader} expanded={SHEET_LIST_HEIGHT} initialIndex={1} onIndexChange={onSheetIndex}>
+          {showSites ? (
+            <FlatList
+              horizontal
+              data={sites}
+              keyExtractor={(x, i) => `${x.name}-${i}`}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.listPad}
+              renderItem={({item}) => <Chip touchable={TouchableOpacity} label={item.name} selected={item.name === site.name} onPress={() => onSelect(item)} />}
+            />
+          ) : (
+            <FlatList
+              horizontal
+              data={cards}
+              keyExtractor={c => String(c.id)}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.listPad}
+              ListEmptyComponent={
+                <AppText color={colors.textSub} style={styles.empty}>
+                  {isLoading ? '주변 건물을 찾는 중…' : '주변 건물이 없습니다.'}
+                </AppText>
+              }
+              renderItem={({item}) => (
+                <TouchableOpacity onPress={() => onCard(item)} accessibilityRole="button" accessibilityLabel={`${item.name} 방향으로 돌리기`}>
+                  <View style={styles.card}>
+                    <View>
+                      <BuildingPhoto url={item.imageUrl} size="thumb" style={styles.thumb} />
+                      <View style={styles.kind}>
+                        <KindIcon kind={buildingKind(item.name, item.college)} size={14} />
+                      </View>
+                    </View>
+                    <View style={styles.cardRow}>
+                      <AppText weight="extrabold" size={14} numberOfLines={1} style={styles.shrink}>
+                        {item.name}
+                      </AppText>
+                      <AppText weight="bold" size={12} color={colors.primary}>
+                        {formatDistance(item.distanceMeters)}
+                      </AppText>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              )}
+            />
+          )}
+        </CampusSheet>
+      )}
     </View>
   );
 }
@@ -452,15 +467,14 @@ const styles = StyleSheet.create({
   pill: {height: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8},
   shadowText: {textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3},
   note: {marginTop: 2},
-  sheetWrap: {position: 'absolute', left: 12, right: 12},
-  sheet: {paddingTop: 4, paddingBottom: 10, overflow: 'hidden'},
-  handleHit: {alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 40},
+  handleHit: {alignItems: 'center', paddingTop: 12, paddingBottom: 4},
   handle: {width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(17,24,39,0.18)'},
   sheetHead: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 16, paddingRight: 8},
   sheetAction: {height: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 4},
   listPad: {gap: 8, paddingHorizontal: 16},
   empty: {paddingVertical: 24},
-  card: {width: 132, padding: 6, gap: 6, borderRadius: radius.card, backgroundColor: colors.surface, ...shadow.card},
+  // 그림자 대신 테두리(시트가 움직이는 동안 카드마다 그림자를 다시 그리지 않게)
+  card: {width: 132, padding: 6, gap: 6, borderRadius: radius.card, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: '#cfd6de'},
   thumb: {width: '100%', height: 64, borderRadius: radius.thumb},
   kind: {
     position: 'absolute',

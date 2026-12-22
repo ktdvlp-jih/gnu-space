@@ -13,6 +13,8 @@ interface Props {
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
   accessibilityLabel?: string;
+  /** 바텀시트 안에서는 @gorhom/bottom-sheet 의 TouchableOpacity 를 넘긴다 */
+  touchable?: typeof TouchableOpacity;
 }
 
 const VARIANT = {
@@ -22,10 +24,10 @@ const VARIANT = {
 };
 
 /** 캡슐 버튼(주 동작 primary, 보조 soft, 종료 dark) */
-export function PillButton({label, onPress, variant = 'primary', height = 44, size = 13, icon, style, disabled, accessibilityLabel}: Props) {
+export function PillButton({label, onPress, variant = 'primary', height = 44, size = 13, icon, style, disabled, accessibilityLabel, touchable: Touchable = TouchableOpacity}: Props) {
   const v = VARIANT[variant];
   return (
-    <TouchableOpacity
+    <Touchable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -37,6 +39,6 @@ export function PillButton({label, onPress, variant = 'primary', height = 44, si
           {label}
         </AppText>
       </View>
-    </TouchableOpacity>
+    </Touchable>
   );
 }

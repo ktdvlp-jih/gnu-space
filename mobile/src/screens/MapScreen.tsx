@@ -28,12 +28,16 @@ import {smoothAzimuth} from '../lib/arHeading';
 import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
 import type {MainTabParamList, RootStackParamList} from '../navigation/types';
+import type {BuildingSummary} from '../types/building';
 import {useAppStore} from '../store/useAppStore';
 import {colors, radius} from '../theme/tokens';
 import {Glass} from '../ui/Glass';
 import {PillButton} from '../ui/PillButton';
 import {useFloatingInsets} from '../ui/useFloatingInsets';
 import {useExploreTop} from './ExploreScreen';
+
+/** 목록이 없을 때 매번 새 배열을 만들지 않는다(지도·시트가 불필요하게 다시 그려지지 않게) */
+const NO_BUILDINGS: BuildingSummary[] = [];
 
 const GNU_CAMPUS = {
   latitude: 35.1532,
@@ -56,8 +60,10 @@ export function MapScreen() {
   const routing = routeTargetId !== null;
   const active = useSessionActive();
   const {location} = useUserLocation(routing, !routing || active);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   // 바라보는 방향(나침반). 화면이 활성일 때만 읽고, 나침반이 없으면(시뮬레이터) 표시하지 않는다.
-  const {sensor} = useSensors(active);
+  // 건물 시트가 열려 있는 동안은 읽지 않는다 — 0.2초마다의 갱신이 지도를 다시 그려 시트 끌기를 방해하지 않게.
+  const {sensor} = useSensors(active && selectedId === null);
   const smoothed = useRef<number | null>(null);
   const heading = useMemo(() => {
     const h = sensor.heading;
@@ -73,7 +79,6 @@ export function MapScreen() {
   const onNaverAuthFailed = useCallback(() => setNaverFailed(true), []);
   // 하이브리드: 실제 지도(네이버) ↔ 캠퍼스 도식(자체 벡터). 건물을 누르면 요약 시트가 올라온다.
   const [style, setStyle] = useState<'map' | 'schematic'>('map');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const setExploreMode = useAppStore(s => s.setExploreMode);
   const {top, tabBottom, aboveTabBar} = useFloatingInsets();
   const exploreTop = useExploreTop();
@@ -110,6 +115,33 @@ export function MapScreen() {
     () => (buildings ?? []).find(b => b.id === selectedId) ?? null,
     [buildings, selectedId],
   );
+  // 건물 시트에 넘기는 함수는 고정한다(시트 내용이 지도 화면의 갱신마다 다시 그려지지 않게)
+  const requestVirtualSite = useAppStore(s => s.requestVirtualSite);
+  const closeSheet = useCallback(() => setSelectedId(null), []);
+  const selectBuilding = useCallback((id: number) => setSelectedId(id), []);
+  const openFloors = useCallback((id: number) => navigation.navigate('BuildingDetail', {buildingId: id}), [navigation]);
+  const routeToSelected = useCallback(() => {
+    if (selected) {
+      startRoute(selected.id);
+    }
+  }, [selected, startRoute]);
+  const openSelectedDetail = useCallback(() => {
+    if (selected) {
+      navigation.navigate('BuildingDetail', {buildingId: selected.id});
+    }
+  }, [selected, navigation]);
+  const openSelectedAr = useCallback(() => {
+    if (selected) {
+      requestVirtualSite({name: selected.name, latitude: selected.latitude, longitude: selected.longitude});
+      setSelectedId(null);
+      setExploreMode('ar-virtual');
+    }
+  }, [selected, requestVirtualSite, setExploreMode]);
+  const onPanelHeight = useCallback((height: number) => {
+    if (Number.isFinite(height) && height > 0) {
+      setPanelHeight(height);
+    }
+  }, []);
 
   const initialRegion = useMemo(
     () =>
@@ -147,7 +179,7 @@ export function MapScreen() {
       <View style={{flex: 1}}>
         {style === 'schematic' ? (
           <CampusSchematicMap
-            buildings={buildings ?? []}
+            buildings={buildings ?? NO_BUILDINGS}
             selectedId={selectedId ?? routeTargetId}
             route={route}
             here={location}
@@ -160,7 +192,7 @@ export function MapScreen() {
           />
         ) : (
           <NaverCampusMap
-            buildings={buildings ?? []}
+            buildings={buildings ?? NO_BUILDINGS}
             center={center}
             labels={labels}
             selectedId={selectedId ?? routeTargetId}
@@ -169,7 +201,7 @@ export function MapScreen() {
             here={location}
             heading={heading}
             logoTop={routing ? top + 220 : exploreTop}
-            onSelect={id => setSelectedId(id)}
+            onSelect={selectBuilding}
             onAuthFailed={onNaverAuthFailed}
           />
         )}
@@ -233,25 +265,32 @@ export function MapScreen() {
             </Glass>
           </>
         ) : (
-          <NearbyPanel
-            nearby={nearby}
-            buildings={buildings ?? []}
-            loading={nearbyLoading}
-            bottom={aboveTabBar}
-            onSelect={id => setSelectedId(id)}
-            onOpenFloors={id => navigation.navigate('BuildingDetail', {buildingId: id})}
-            onRoute={startRoute}
-            onHeight={setPanelHeight}
-            note={awayNote}
-          />
+          // 건물 시트가 열려 있는 동안 주변 건물 시트는 내린다(가려진 시트를 남겨 두지 않는다). 건물 시트가 닫히면 다시 올라온다.
+          selected ? null : (
+            <NearbyPanel
+              nearby={nearby}
+              buildings={buildings ?? NO_BUILDINGS}
+              loading={nearbyLoading}
+              top={exploreTop}
+              bottom={aboveTabBar}
+              onSelect={selectBuilding}
+              onOpenFloors={openFloors}
+              onRoute={startRoute}
+              onHeight={onPanelHeight}
+              note={awayNote}
+            />
+          )
         )}
         {selected && !routing ? (
           <BuildingSheet
+            key={selected.id}
             building={selected}
+            top={exploreTop}
             bottom={aboveTabBar}
-            onClose={() => setSelectedId(null)}
-            onRoute={() => startRoute(selected.id)}
-            onOpenDetail={() => navigation.navigate('BuildingDetail', {buildingId: selected.id})}
+            onClose={closeSheet}
+            onRoute={routeToSelected}
+            onOpenDetail={openSelectedDetail}
+            onOpenAr={openSelectedAr}
           />
         ) : null}
       </View>
@@ -295,3 +334,4 @@ function MapButton({label, onPress, children}: {label: string; onPress: () => vo
 function Divider() {
   return <View style={{width: 24, height: 1, backgroundColor: 'rgba(17,24,39,0.1)'}} />;
 }
+
