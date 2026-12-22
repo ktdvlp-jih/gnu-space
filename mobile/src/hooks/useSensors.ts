@@ -19,6 +19,8 @@ const NativeAR: ARModuleInterface | undefined = NativeModules.GSCARModule;
 /** 디바이스 센서 / ARCore·ARKit 브리지 */
 export function useSensors(enabled = true) {
   const [data, setData] = useState<SensorData>({azimuth: 0, pitch: 0, roll: 0});
+  // 첫 센서값이 오기 전의 0° 는 실제 방위가 아니다. 한 번만 하는 방위 보정에 쓰지 않도록 구분한다.
+  const [ready, setReady] = useState(false);
   const [arSupported, setArSupported] = useState(false);
 
   useEffect(() => {
@@ -34,7 +36,10 @@ export function useSensors(enabled = true) {
       try {
         if (NativeAR) {
           const sensor = await NativeAR.getSensorData();
-          if (mounted) setData(sensor);
+          if (mounted) {
+            setData(sensor);
+            setReady(true);
+          }
         }
       } catch {
         // 네이티브 모듈 미연결 시 fallback
@@ -44,10 +49,11 @@ export function useSensors(enabled = true) {
     return () => {
       mounted = false;
       clearInterval(interval);
+      setReady(false); // 다시 켜면 새 값이 올 때까지 이전 방위를 쓰지 않는다
     };
   }, [enabled]);
 
-  return {sensor: data, arSupported, platform: Platform.OS};
+  return {sensor: data, ready, arSupported, platform: Platform.OS};
 }
 
 /** legacy BuildView.java 방위각·거리 기반 오버레이 좌표 계산 */

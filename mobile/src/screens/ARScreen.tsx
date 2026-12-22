@@ -77,7 +77,7 @@ export function ARScreen() {
   const [nativePose, setNativePose] = useState<ArPoseEvent | null>(null);
   // 카메라 모드, 또는 네이티브 포즈가 상대 yaw(ARCore)라 나침반 보정이 필요할 때 센서를 켠다
   const needCompass = cameraMode || (ar.phase === 'native' && nativePose?.absolute === false);
-  const {sensor: compass} = useSensors(active && needCompass);
+  const {sensor: compass, ready: compassReady} = useSensors(active && needCompass);
   const calibrator = useMemo(() => createHeadingCalibrator(), []);
   const [tracking, setTracking] = useState('normal');
   const win = Dimensions.get('window');
@@ -131,7 +131,7 @@ export function ARScreen() {
   if (ar.phase === 'native' && nativePose) {
     azimuth = nativePose.absolute
       ? nativePose.azimuth
-      : calibrator.toAbsolute(nativePose.azimuth, compass.azimuth) ?? compass.azimuth;
+      : calibrator.toAbsolute(nativePose.azimuth, compassReady ? compass.azimuth : null) ?? compass.azimuth;
   }
 
   // 나침반 노이즈로 라벨이 떨지 않도록 순환 저역통과로 평활화한다
