@@ -32,7 +32,9 @@ import {AppText} from '../ui/AppText';
 import {Glass} from '../ui/Glass';
 import {useFloatingInsets} from '../ui/useFloatingInsets';
 import {useExploreTop} from './ExploreScreen';
-import {AR_LABEL_ANIM_MS, AR_LABEL_UPDATE_MS, DEFAULT_MAX_DISTANCE, MAX_LABELS} from '../config/ar';
+import {AR_LABEL_ANIM_MS, AR_LABEL_UPDATE_MS, AR_TEST_LOCATION_ENABLED, DEFAULT_MAX_DISTANCE, MAX_LABELS} from '../config/ar';
+import {resolveArLocation} from '../lib/arTestLocation';
+import {ArTestLocationToggle} from '../components/ArTestLocationToggle';
 import {applyFovAdjust, resolveCameraFov} from '../lib/fov';
 import {computeOverlays, containingLabel, HYST_METERS, type OverlayResult} from '../lib/arOverlay';
 import {createAngleAverager, exitX, withExiting, type DisplayMarker} from '../lib/arLabelMotion';
@@ -47,7 +49,10 @@ export function ARScreen() {
   const [ar, dispatch] = useReducer(arReducer, AR_INITIAL);
   const device = useCameraDevice('back');
   const {hasPermission, requestPermission} = useCameraPermission();
-  const {location} = useUserLocation(true, active);
+  const {location: gpsLocation} = useUserLocation(true, active);
+  // 개발 빌드에서는 위치를 캠퍼스 중심으로 고정해 볼 수 있다(카메라·나침반은 실제). 출시 빌드는 항상 GPS.
+  const [testLocationOn, setTestLocationOn] = useState(false);
+  const {location, isTest: testLocation} = resolveArLocation(gpsLocation, testLocationOn, AR_TEST_LOCATION_ENABLED);
   // 거리 상한(50/100/200m). 히스테리시스 여유(+15m)까지 서버에서 받아 둔다.
   const [maxDistance, setMaxDistance] = useState<number>(DEFAULT_MAX_DISTANCE);
   // 가로 시야각: 기기 FOV 조회 경로가 아직 없어 기본값(세로 60°)에 사용자의 수동 보정을 더한다(lib/fov.ts)
@@ -191,13 +196,13 @@ export function ARScreen() {
     const id = setInterval(tick, AR_LABEL_UPDATE_MS);
     return () => clearInterval(id);
   }, [active, tick]);
-  // 사용자가 바꾼 설정·화면 크기·위치 확보·건물 목록 도착은 다음 주기를 기다리지 않고 바로 반영한다
+  // 사용자가 바꾼 설정(테스트 위치 포함)·화면 크기·위치 확보·건물 목록 도착은 다음 주기를 기다리지 않고 바로 반영한다
   const hasLocation = location != null;
   useEffect(() => {
     if (active) {
       tick();
     }
-  }, [active, tick, maxDistance, fovDeg, routeTargetId, band, viewport.width, hasLocation, isLoading]);
+  }, [active, tick, maxDistance, fovDeg, routeTargetId, band, viewport.width, hasLocation, isLoading, testLocation]);
   const guideInfo = useRouteGuide(location, smoothAz);
 
   if (ar.phase === 'resolving' || ar.phase === 'releasing') {
@@ -269,12 +274,16 @@ export function ARScreen() {
         <>
           <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64} />
           <FovControl fovDeg={fovDeg} adjust={fovAdjust} onChange={setFovAdjust} top={exploreTop + 64 + DISTANCE_CHIPS_HEIGHT + 8} />
+          {AR_TEST_LOCATION_ENABLED ? (
+            <ArTestLocationToggle on={testLocationOn} onChange={setTestLocationOn} top={exploreTop + 64} />
+          ) : null}
           <View style={[styles.statusBar, {bottom: aboveTabBar}]} pointerEvents="none">
             <Glass radius={999} style={styles.statusPill}>
               <AppText weight="semibold" size={12}>
                 {ar.phase === 'native'
                   ? `AR 세션(${tracking})`
                   : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}
+                {testLocation ? ' · 테스트 위치(캠퍼스 중심)' : ''}
                 {awayFromCampus(location) !== null ? ` · 캠퍼스에서 ${awayText(awayFromCampus(location)!)} (AR 가상으로 체험하세요)` : ''}
                 {inside ? ` · ${inside}` : ''} · 방위 {smoothAz.toFixed(0)}° · 보이는 건물 {overlay.markers.length}
               </AppText>

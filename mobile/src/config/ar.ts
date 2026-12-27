@@ -37,3 +37,9 @@ export const AR_LABEL_UPDATE_MS = 500;
  * 타이머가 몇 ms 늦어도 주기마다 멈칫하지 않고 폰을 돌리는 동안 계속 이어진다. 멈추면 이 시간 안에 제자리에 선다.
  */
 export const AR_LABEL_ANIM_MS = Math.round(AR_LABEL_UPDATE_MS * 1.2);
+/**
+ * AR 현장 테스트 위치(개발 빌드 전용). 켜면 GPS 대신 캠퍼스 중심을 현재 위치로 쓴다 — 카메라·나침반은 실제 그대로라
+ * 캠퍼스에 가지 않고도 폰을 돌려 라벨 움직임을 확인할 수 있다(라벨이 실제 건물과 맞는지는 확인할 수 없다).
+ * 출시 빌드(__DEV__ false)에서는 버튼이 나타나지 않고 항상 GPS 를 쓴다.
+ */
+export const AR_TEST_LOCATION_ENABLED: boolean = __DEV__;

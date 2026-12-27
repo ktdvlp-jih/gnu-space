@@ -266,8 +266,10 @@ export function VirtualARScreen() {
     () => ({
       band,
       maxCount: MAX_LABELS,
+      // 상한 판정은 페이지가 한다(보이던 건물은 +HYST_METERS 까지 유지) — 후보는 그 여유까지 보낸다
+      maxDist: maxDistance,
       items: nearby
-        .filter(b => b.distanceMeters <= maxDistance || b.id === guideInfo.targetId)
+        .filter(b => b.distanceMeters <= maxDistance + HYST_METERS || b.id === guideInfo.targetId)
         .map(b => {
           const t = Math.min(1, b.distanceMeters / Math.max(1, maxDistance));
           return {
