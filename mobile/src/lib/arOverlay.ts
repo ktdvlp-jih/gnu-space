@@ -95,7 +95,8 @@ const LABEL_GAP = 6;
 const LABEL_FONT = 15;
 /** 좌우 패딩 + 거리 글자(예: 120m) */
 const LABEL_PAD = 68;
-const MIN_FOV = 20;
+/** 거리뷰 확대 시 세로 화면 가로 시야각은 약 9° 까지 좁아진다(config/ar.ts FOV_MIN 참고) */
+const MIN_FOV = 5;
 const MAX_FOV = 160;
 
 /** -180..180 으로 정규화한 방위 차이(건물 방위 - 현재 방위) */
@@ -112,12 +113,30 @@ export function estimateLabelWidth(name: string): number {
   return Math.max(80, Math.round(w + LABEL_PAD));
 }
 
+/**
+ * tan 투영 x 좌표(px): 화면 가장자리(Δθ = FOV/2)에서 0 또는 width.
+ * 90° 근처에서 무한대로 가지 않도록 |Δθ| 는 85° 로 자른다(시야 밖으로 빠지는 라벨의 퇴장 위치에 쓴다).
+ */
+export function projectX(delta: number, fovDeg: number, width: number): number {
+  const half = Math.min(MAX_FOV, Math.max(MIN_FOV, fovDeg)) / 2;
+  const d = Math.max(-85, Math.min(85, delta));
+  return width / 2 + (width / 2) * (Math.tan((d * Math.PI) / 180) / Math.tan((half * Math.PI) / 180));
+}
+
 /** 가장자리 페이드: u = |Δθ|/(FOV/2) */
 export function edgeOpacity(u: number): number {
   if (u <= FADE_START) {
     return 1;
   }
   return Math.max(0, 1 - (u - FADE_START) / (1 - FADE_START));
+}
+
+/** 상한 거리(t=1)의 건물이 갖는 투명도. 가까울수록 1(진함) → 멀수록 연해진다. */
+export const FAR_OPACITY = 0.85;
+
+/** 거리 비율 t(0~1) → 투명도(1 → FAR_OPACITY). 시야 가장자리 페이드와 곱해진다. */
+export function distanceOpacity(t: number): number {
+  return 1 - (1 - FAR_OPACITY) * Math.min(1, Math.max(0, t));
 }
 
 interface Candidate extends NearbyBuilding {
@@ -157,77 +176,114 @@ export function computeOverlays(o: OverlayOptions): OverlayResult {
     return {...b, delta, absDelta: Math.abs(delta)};
   });
 
-  // 1) 컷: 이미 보이던 건물은 더 너그러운 이탈 조건을 쓴다
+  const isPinned = (c: Candidate) => o.pinnedId != null && c.id === o.pinnedId;
+
+  // 1) 컷: 이미 보이던 건물은 더 너그러운 이탈 조건을 쓴다. 목적지는 거리 상한에 걸리지 않는다(시야각만 적용).
   const visible = all.filter(c => {
     const was = prev.has(c.id);
-    const degLimit = half + (was ? HYST_DEG : 0);
-    const distLimit = o.maxDistance + (was ? HYST_METERS : 0);
-    return c.absDelta <= degLimit && c.distanceMeters <= distLimit;
+    if (c.absDelta > half + (was ? HYST_DEG : 0)) {
+      return false;
+    }
+    return isPinned(c) || c.distanceMeters <= o.maxDistance + (was ? HYST_METERS : 0);
   });
 
-  // 2) 순위: 이미 보이던 건물에 거리 보너스, 목적지는 항상 포함
+  // 2) 순위: 실제 시야 안(|Δθ| ≤ half)이 먼저, 그 안에서 가까운 순. 이미 보이던 건물은 거리 보너스.
+  //    히스테리시스로만 남아 있는(시야 밖, 투명) 건물이 시야 안 건물의 개수 자리를 빼앗지 않게 뒤로 보낸다.
+  const inView = (c: Candidate) => (c.absDelta <= half ? 0 : 1);
   const rank = (c: Candidate) => c.distanceMeters - (prev.has(c.id) ? KEEP_BONUS_METERS : 0);
-  visible.sort((a, b) => rank(a) - rank(b));
-  const pinned = o.pinnedId != null ? visible.find(c => c.id === o.pinnedId) : undefined;
+  visible.sort((a, b) => inView(a) - inView(b) || rank(a) - rank(b));
+  const pinned = visible.find(c => isPinned(c) && inView(c) === 0);
   let chosen = visible.slice(0, o.maxCount);
   if (pinned && !chosen.includes(pinned)) {
     chosen = [...chosen.slice(0, Math.max(0, o.maxCount - 1)), pinned];
   }
 
-  // 시야 밖 목적지 안내(가장자리 화살표)
+  // 시야 밖 목적지 안내(가장자리 화살표) — 실제 시야각 밖이면 항상 알린다
   let pinnedEdge: PinnedEdge | null = null;
   if (o.pinnedId != null && !pinned) {
-    const p = all.find(c => c.id === o.pinnedId);
+    const p = all.find(isPinned);
     if (p) {
       pinnedEdge = {id: p.id, name: p.name, side: p.delta < 0 ? 'left' : 'right', distanceMeters: p.distanceMeters};
     }
   }
 
-  // 3~5) 배치: 가까운 것부터 놓아 가까운 라벨이 자리를 우선 차지한다
-  const tanHalf = Math.tan((half * Math.PI) / 180);
-  const bandH = Math.max(0, o.band.bottom - o.band.top);
-  const placed: Rect[] = [];
-  const markers: OverlayMarker[] = [];
-  const byNear = [...chosen].sort((a, b) => a.distanceMeters - b.distanceMeters);
-  for (const c of byNear) {
+  // 3~4) 원근·x 좌표. 배치 순서: 목적지 → 시야 안 가까운 순(보이던 건물 우선) → 시야 밖 잔류
+  const ordered = [...chosen].sort(
+    (a, b) => Number(isPinned(b)) - Number(isPinned(a)) || inView(a) - inView(b) || rank(a) - rank(b),
+  );
+  const items = ordered.map(c => {
     const t = Math.min(1, Math.max(0, c.distanceMeters / Math.max(1, o.maxDistance)));
     const scale = 1 - (1 - MIN_SCALE) * t;
     const width = estimateLabelWidth(c.name);
-    const height = LABEL_HEIGHT;
-    const sw = width * scale;
-    const sh = height * scale;
     // tan 투영: 화면 가장자리(Δθ = half)에서 x = 0 또는 viewport.width
-    const x = o.viewport.width / 2 + (o.viewport.width / 2) * (Math.tan((c.delta * Math.PI) / 180) / tanHalf);
-    // 가까울수록 아래(구간 맨 아래), 멀수록 위
+    const x = projectX(c.delta, o.fovDeg, o.viewport.width);
+    return {c, t, scale, width, x, sw: width * scale, sh: LABEL_HEIGHT * scale};
+  });
+
+  // 5) 행 배치: 컷을 통과한 최종 대상만으로 계산한다
+  const tops = assignRows(
+    items.map(i => ({x: i.x, sw: i.sw, sh: i.sh, t: i.t})),
+    o.band,
+  );
+  const markers: OverlayMarker[] = [];
+  items.forEach((i, idx) => {
+    const top = tops[idx];
+    if (top === null) {
+      return;
+    }
+    markers.push({
+      ...i.c,
+      angle: i.c.delta,
+      x: i.x,
+      // 축소는 중심 기준이므로 박스 top 은 축소 전 높이로 환산
+      y: top - (LABEL_HEIGHT - i.sh) / 2,
+      width: i.width,
+      height: LABEL_HEIGHT,
+      scale: i.scale,
+      opacity: edgeOpacity(i.c.absDelta / half) * distanceOpacity(i.t),
+      // 목적지는 항상 맨 위, 그 외 가까울수록 위
+      zIndex: isPinned(i.c) ? 2000 : Math.max(1, Math.round(1000 - i.c.distanceMeters)),
+      t: i.t,
+      color: COLLEGE_COLORS[i.c.college ?? ''] ?? '#4CAF50',
+    });
+  });
+  // 다음 프레임의 히스테리시스 기준: 실제로 배치된(표시 대상) 건물
+  return {markers, visibleIds: new Set(markers.map(m => m.id)), pinnedEdge};
+}
+
+export interface RowInput {
+  /** 라벨 가로 중심(px) */
+  x: number;
+  /** 축소 후 폭·높이(px) */
+  sw: number;
+  sh: number;
+  /** 거리 비율 0(가까움)~1(상한) */
+  t: number;
+}
+
+/**
+ * 라벨을 세로 구간에 배치한다. 입력 순서가 우선순위다(앞선 라벨이 자리를 먼저 차지).
+ * 가까울수록 구간 아래, 멀수록 위에 두고, 이미 놓인 라벨과 겹치면(축소된 박스 기준) 한 칸씩 위로 올린다.
+ * 구간 위를 넘으면 자리가 없는 것으로 보고 null(버림)을 돌려준다. 결과는 입력과 같은 순서의 top(px).
+ */
+export function assignRows(inputs: RowInput[], band: {top: number; bottom: number}): (number | null)[] {
+  const bandH = Math.max(0, band.bottom - band.top);
+  const placed: Rect[] = [];
+  return inputs.map(({x, sw, sh, t}) => {
     // 부동소수점 오차로 구간 위(top)를 살짝 넘어 버려지지 않도록 구간 안으로 고정한다
-    const idealTop = Math.max(o.band.top, o.band.bottom - sh - (bandH - sh) * t);
-    let top = Math.min(idealTop, o.band.bottom - sh);
+    const idealTop = Math.max(band.top, band.bottom - sh - (bandH - sh) * t);
+    let top = Math.min(idealTop, band.bottom - sh);
     let rect: Rect = {l: x - sw / 2, r: x + sw / 2, t: top, b: top + sh};
-    // 겹치면 위로 올린다. 구간 위를 넘으면 버린다.
     let guard = 0;
     while (placed.some(r => overlaps(r, rect)) && guard < 20) {
       top -= sh + LABEL_GAP;
       rect = {l: x - sw / 2, r: x + sw / 2, t: top, b: top + sh};
       guard += 1;
     }
-    if (rect.t < o.band.top || guard >= 20) {
-      continue;
+    if (rect.t < band.top || guard >= 20) {
+      return null;
     }
     placed.push(rect);
-    markers.push({
-      ...c,
-      angle: c.delta,
-      x,
-      // 축소는 중심 기준이므로 박스 top 은 축소 전 높이로 환산
-      y: rect.t - (height - sh) / 2,
-      width,
-      height,
-      scale,
-      opacity: edgeOpacity(c.absDelta / half),
-      zIndex: Math.round(1000 - c.distanceMeters),
-      t,
-      color: COLLEGE_COLORS[c.college ?? ''] ?? '#4CAF50',
-    });
-  }
-  return {markers, visibleIds: new Set(chosen.map(c => c.id)), pinnedEdge};
+    return top;
+  });
 }

@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useReducer, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -21,7 +21,8 @@ import {useSessionActive} from '../hooks/useSessionActive';
 import {useUserLocation} from '../hooks/useUserLocation';
 import {useSensors} from '../hooks/useSensors';
 import {ArOverlay} from '../components/ArOverlay';
-import {DistanceChips} from '../components/DistanceChips';
+import {DISTANCE_CHIPS_HEIGHT, DistanceChips} from '../components/DistanceChips';
+import {FovControl} from '../components/FovControl';
 import {RouteHud} from '../components/RouteHud';
 import {useRouteGuide} from '../hooks/useRouteGuide';
 import {awayFromCampus, awayText} from '../lib/campus';
@@ -31,8 +32,10 @@ import {AppText} from '../ui/AppText';
 import {Glass} from '../ui/Glass';
 import {useFloatingInsets} from '../ui/useFloatingInsets';
 import {useExploreTop} from './ExploreScreen';
-import {CAMERA_FOV_DEG, DEFAULT_MAX_DISTANCE, MAX_LABELS} from '../config/ar';
-import {computeOverlays, containingLabel, HYST_METERS} from '../lib/arOverlay';
+import {AR_LABEL_ANIM_MS, AR_LABEL_UPDATE_MS, DEFAULT_MAX_DISTANCE, MAX_LABELS} from '../config/ar';
+import {applyFovAdjust, resolveCameraFov} from '../lib/fov';
+import {computeOverlays, containingLabel, HYST_METERS, type OverlayResult} from '../lib/arOverlay';
+import {createAngleAverager, exitX, withExiting, type DisplayMarker} from '../lib/arLabelMotion';
 import {createHeadingCalibrator, smoothAzimuth} from '../lib/arHeading';
 import {AR_INITIAL, arReducer, RELEASE_DELAY_MS} from '../lib/arSession';
 import {ArPoseEvent, GSCARSessionView} from '../native/GSCARSessionView';
@@ -47,6 +50,9 @@ export function ARScreen() {
   const {location} = useUserLocation(true, active);
   // 거리 상한(50/100/200m). 히스테리시스 여유(+15m)까지 서버에서 받아 둔다.
   const [maxDistance, setMaxDistance] = useState<number>(DEFAULT_MAX_DISTANCE);
+  // 가로 시야각: 기기 FOV 조회 경로가 아직 없어 기본값(세로 60°)에 사용자의 수동 보정을 더한다(lib/fov.ts)
+  const [fovAdjust, setFovAdjust] = useState(0);
+  const fovDeg = applyFovAdjust(resolveCameraFov(null).deg, fovAdjust);
   // 건물 목록은 메모리에 있으므로 GPS 가 움직일 때마다 서버를 부르지 않고 거리를 즉시 다시 계산한다
   const {data: buildings} = useBuildings();
   const exploreTop = useExploreTop();
@@ -140,27 +146,58 @@ export function ARScreen() {
     return smoothed.current;
   }, [azimuth]);
 
-  const overlay = useMemo(
-    () =>
-      computeOverlays({
-        position: location,
-        nearby,
-        azimuth: smoothAz,
-        fovDeg: CAMERA_FOV_DEG,
-        maxDistance,
-        maxCount: MAX_LABELS,
-        viewport,
-        band: routing
-          ? {top: exploreTop + 120, bottom: viewport.height - tabBottom - 250}
-          : {top: exploreTop + 64, bottom: viewport.height - aboveTabBar - 60},
-        prevVisibleIds: prevVisible.current,
-        pinnedId: routeTargetId,
-      }),
-    [location, nearby, smoothAz, maxDistance, viewport, routing, exploreTop, tabBottom, aboveTabBar, routeTargetId],
-  );
+  // 라벨은 센서 값마다 옮기지 않는다(글자가 계속 떨린다). AR_LABEL_UPDATE_MS 마다 한 번, 그동안 들어온 방위의 평균으로
+  // 위치를 다시 정하고, 라벨은 주기보다 조금 긴 시간 동안 새 위치로 미끄러진다(ArOverlay animateMs) — 주기 사이도 끊기지 않는다.
+  const headingAvg = useMemo(() => createAngleAverager(), []);
   useEffect(() => {
-    prevVisible.current = overlay.visibleIds;
-  }, [overlay]);
+    headingAvg.add(smoothAz);
+  }, [headingAvg, smoothAz]);
+  const band = useMemo(
+    () =>
+      routing
+        ? {top: exploreTop + 120, bottom: viewport.height - tabBottom - 250}
+        : {top: exploreTop + 64, bottom: viewport.height - aboveTabBar - 60},
+    [routing, exploreTop, viewport.height, tabBottom, aboveTabBar],
+  );
+  // 주기 계산은 항상 최신 입력을 읽는다(입력이 바뀔 때마다 타이머를 다시 만들지 않는다)
+  const latest = useRef({location, nearby, azimuth: smoothAz, fovDeg, maxDistance, viewport, band, routeTargetId});
+  latest.current = {location, nearby, azimuth: smoothAz, fovDeg, maxDistance, viewport, band, routeTargetId};
+  const [overlay, setOverlay] = useState<OverlayResult>({markers: [], visibleIds: new Set(), pinnedEdge: null});
+  const [shown, setShown] = useState<DisplayMarker[]>([]);
+  const tick = useCallback(() => {
+    const l = latest.current;
+    const az = headingAvg.take() ?? l.azimuth;
+    const next = computeOverlays({
+      position: l.location,
+      nearby: l.nearby,
+      azimuth: az,
+      fovDeg: l.fovDeg,
+      maxDistance: l.maxDistance,
+      maxCount: MAX_LABELS,
+      viewport: l.viewport,
+      band: l.band,
+      prevVisibleIds: prevVisible.current,
+      pinnedId: l.routeTargetId,
+    });
+    prevVisible.current = next.visibleIds;
+    setOverlay(next);
+    // 시야에서 빠진 라벨은 바로 지우지 않고 한 주기 동안 화면 밖 쪽으로 미끄러지며 흐려진다
+    setShown(prev => withExiting(prev, next.markers, m => exitX(m, l.location, az, l.fovDeg, l.viewport.width)));
+  }, [headingAvg]);
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const id = setInterval(tick, AR_LABEL_UPDATE_MS);
+    return () => clearInterval(id);
+  }, [active, tick]);
+  // 사용자가 바꾼 설정·화면 크기·위치 확보·건물 목록 도착은 다음 주기를 기다리지 않고 바로 반영한다
+  const hasLocation = location != null;
+  useEffect(() => {
+    if (active) {
+      tick();
+    }
+  }, [active, tick, maxDistance, fovDeg, routeTargetId, band, viewport.width, hasLocation, isLoading]);
   const guideInfo = useRouteGuide(location, smoothAz);
 
   if (ar.phase === 'resolving' || ar.phase === 'releasing') {
@@ -208,7 +245,14 @@ export function ARScreen() {
       ) : (
         <Camera style={StyleSheet.absoluteFill} device={device!} isActive={active} />
       )}
-      <ArOverlay markers={overlay.markers} pinnedEdge={overlay.pinnedEdge} pinnedId={routeTargetId} loading={isLoading} variant="card" />
+      <ArOverlay
+        markers={shown}
+        pinnedEdge={overlay.pinnedEdge}
+        pinnedId={routeTargetId}
+        loading={isLoading}
+        variant="card"
+        animateMs={AR_LABEL_ANIM_MS}
+      />
       {routing ? (
         <RouteHud
           destinationName={destination?.name ?? '목적지'}
@@ -224,6 +268,7 @@ export function ARScreen() {
       ) : (
         <>
           <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64} />
+          <FovControl fovDeg={fovDeg} adjust={fovAdjust} onChange={setFovAdjust} top={exploreTop + 64 + DISTANCE_CHIPS_HEIGHT + 8} />
           <View style={[styles.statusBar, {bottom: aboveTabBar}]} pointerEvents="none">
             <Glass radius={999} style={styles.statusPill}>
               <AppText weight="semibold" size={12}>

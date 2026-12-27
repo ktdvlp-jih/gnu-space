@@ -2,10 +2,23 @@
  * AR 라벨 시야각·거리 설정.
  * FOV 값은 추정 기본값이다 — 실제 화면에서 알려진 건물에 라벨이 붙는지 보며 보정한다(docs 참고).
  */
-/** AR 현장(카메라) 가로 시야각(도). 세로 모드 기본 추정값. 네이티브 투영 정보를 얻으면 대체한다. */
+/** AR 현장(카메라) 가로 시야각 기본값(도). 세로 모드 기준. 기기 FOV 를 조회하지 못할 때 쓴다(lib/fov.ts resolveCameraFov). */
 export const CAMERA_FOV_DEG = 60;
-/** 거리뷰 시점의 fov(도)를 가로 시야각으로 환산하는 계수. 네이버 fov 정의 확인 전까지 1(그대로). */
-export const PANORAMA_FOV_SCALE = 1;
+/**
+ * 네이버 거리뷰 fov 의 기준 변. true 면 fov 를 **화면의 긴 변** 기준으로 보고 가로 시야각으로 환산한다.
+ * 근거: 파노라마 스크립트(maps-panorama.js)가 초점거리를 `longEdge / (2·tan(fov/2))` 로 계산한다
+ * (공식 문서에는 기준 변 언급이 없다 — 실기기 미검증). 라벨이 어긋나면 false(fov 를 가로 그대로 사용)로 비교한다.
+ */
+export const PANORAMA_FOV_LONG_EDGE_BASIS = true;
+/** FOV 수동 보정: 자동값에 더하는 각도(도)의 한 번 크기·최대 범위 */
+export const FOV_ADJUST_STEP = 5;
+export const FOV_ADJUST_MAX = 30;
+/**
+ * 보정 후 최종 가로 시야각 한계(도). 하한이 낮은 이유: 거리뷰를 최대로 확대(fov 20)하면 세로 화면의
+ * 가로 시야각은 약 9~11° 까지 좁아진다 — 여기서 30° 로 막으면 확대 중 라벨이 실제보다 가운데로 몰린다.
+ */
+export const FOV_MIN = 5;
+export const FOV_MAX = 120;
 /** 거리뷰 fov 메시지가 오기 전 기본값(buildPanoramaHtml 의 초기 fov 와 같다) */
 export const PANORAMA_DEFAULT_FOV = 100;
 /** 화면에 동시에 표시할 최대 라벨 수 */
@@ -13,3 +26,14 @@ export const MAX_LABELS = 8;
 /** 거리 상한 선택지(m) */
 export const DISTANCE_OPTIONS = [50, 100, 200] as const;
 export const DEFAULT_MAX_DISTANCE = 100;
+/**
+ * AR 현장 라벨 갱신 주기(ms). 라벨 위치는 이 주기마다 한 번만 다시 정하고(그동안의 방위 평균 사용),
+ * 라벨은 그 사이 새 위치로 일정한 속도로 미끄러진다(AR_LABEL_ANIM_MS) — 센서 값마다 움직이지 않아 글자가 떨리지 않는다.
+ * 0.5~1초 권장. 늘리면 더 차분하지만 폰을 돌릴 때 라벨이 그만큼 늦게 따라온다.
+ */
+export const AR_LABEL_UPDATE_MS = 500;
+/**
+ * 라벨이 새 위치로 미끄러지는 시간(ms). 주기보다 조금 길게 두어 다음 목표가 항상 움직이는 도중에 도착하게 한다 —
+ * 타이머가 몇 ms 늦어도 주기마다 멈칫하지 않고 폰을 돌리는 동안 계속 이어진다. 멈추면 이 시간 안에 제자리에 선다.
+ */
+export const AR_LABEL_ANIM_MS = Math.round(AR_LABEL_UPDATE_MS * 1.2);

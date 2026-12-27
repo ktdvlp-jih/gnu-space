@@ -3,13 +3,15 @@ import {Dimensions, PanResponder, StyleSheet, View} from 'react-native';
 import {TouchableOpacity} from '@gorhom/bottom-sheet';
 import {FlatList} from 'react-native-gesture-handler';
 import {ArOverlay, distanceBackground} from '../components/ArOverlay';
-import {DistanceChips} from '../components/DistanceChips';
+import {DISTANCE_CHIPS_HEIGHT, DistanceChips} from '../components/DistanceChips';
+import {FovControl} from '../components/FovControl';
 import {CompassIcon, PinIcon} from '../components/icons';
 import {KindIcon} from '../components/KindIcon';
 import {PanoramaView} from '../components/PanoramaView';
 import {RouteHud} from '../components/RouteHud';
 import {VirtualMiniMap} from '../components/VirtualMiniMap';
-import {DEFAULT_MAX_DISTANCE, MAX_LABELS, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_SCALE} from '../config/ar';
+import {DEFAULT_MAX_DISTANCE, MAX_LABELS, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_LONG_EDGE_BASIS} from '../config/ar';
+import {applyFovAdjust, panoramaHorizontalFov} from '../lib/fov';
 import {NAVER_NATIVE_MAP_ENABLED, NAVER_PANORAMA_ENABLED} from '../config/naver';
 import {useBuildings, useContainingBuilding} from '../hooks/useBuildings';
 import {useRouteGuide} from '../hooks/useRouteGuide';
@@ -75,6 +77,8 @@ export function VirtualARScreen() {
   const {data: buildings} = useBuildings();
   const [maxDistance, setMaxDistance] = useState<number>(DEFAULT_MAX_DISTANCE);
   const [fov, setFov] = useState(PANORAMA_DEFAULT_FOV);
+  // 시야각 수동 보정(도) — 거리뷰 페이지의 라벨과 앱의 계산(보이는 건물 수·시야 밖 목적지)에 함께 적용한다
+  const [fovAdjust, setFovAdjust] = useState(0);
   // 거리뷰에서 화살표로 이동한 현재 위치. 없으면 고른 위치(site). 거리·방향 계산은 항상 이 위치 기준이다.
   const [posNonce, setPosNonce] = useState(0);
   const [viewerPos, setViewerPos] = useState<{latitude: number; longitude: number} | null>(null);
@@ -222,8 +226,12 @@ export function VirtualARScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteRequest]);
 
-  // 시야각: 거리뷰는 시점 메시지의 fov(핀치 줌 반영), 시뮬레이션 배경은 기본값
-  const fovDeg = (pano === 'on' ? fov : PANORAMA_DEFAULT_FOV) * PANORAMA_FOV_SCALE;
+  // 가로 시야각: 거리뷰는 시점 메시지의 fov(핀치 줌 반영)를 화면 긴 변 기준으로 보고 가로로 환산한다(lib/fov.ts).
+  // 시뮬레이션 배경은 실제 렌더러가 없으므로 기본값을 가로 시야각으로 그대로 쓴다. 둘 다 수동 보정을 더한다.
+  const fovDeg = applyFovAdjust(
+    pano === 'on' ? panoramaHorizontalFov(fov, viewport) : PANORAMA_DEFAULT_FOV,
+    fovAdjust,
+  );
   // 라벨이 놓일 세로 구간: 위는 모드 세그먼트·알약(길안내 중에는 안내 카드), 아래는 하단 시트(접으면 머리줄만)
   const band = useMemo(
     () =>
@@ -275,8 +283,9 @@ export function VirtualARScreen() {
             pinned: b.id === guideInfo.targetId,
           };
         }),
+      fov: {longEdge: PANORAMA_FOV_LONG_EDGE_BASIS, adjust: fovAdjust},
     }),
-    [band, nearby, maxDistance, here, guideInfo.targetId],
+    [band, nearby, maxDistance, here, guideInfo.targetId, fovAdjust],
   );
   const markers = overlay.markers;
 
@@ -397,6 +406,7 @@ export function VirtualARScreen() {
               ) : null}
             </View>
             <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64} />
+            <FovControl fovDeg={fovDeg} adjust={fovAdjust} onChange={setFovAdjust} top={exploreTop + 64 + DISTANCE_CHIPS_HEIGHT + 8} />
             {NAVER_NATIVE_MAP_ENABLED ? (
               <VirtualMiniMap buildings={buildings ?? []} site={{name: site.name, ...here}} onSelect={onSelect} top={exploreTop + 64} heading={azimuth} />
             ) : null}

@@ -33,3 +33,40 @@ describe('거리뷰 안 라벨', () => {
     expect(parsed.items[0].name).toBe('"); alert(1); ("');
   });
 });
+
+import {applyFovAdjust, panoramaHorizontalFov} from '../src/lib/fov';
+
+describe('거리뷰 페이지 시야각(hHalf) — lib/fov.ts 와 같은 계산', () => {
+  const html = buildPanoramaHtml('abcd1234', 35.15, 128.09)!;
+  const src = /function hHalf\(fov\)\{[\s\S]*?\n\}/.exec(html)![0];
+  // eslint-disable-next-line no-new-func
+  const make = new Function('window', 'fovOpt', `${src}; return hHalf;`) as (
+    w: {innerWidth: number; innerHeight: number},
+    o: {longEdge: boolean; adjust: number},
+  ) => (fov: unknown) => number;
+
+  it.each([
+    [100, 390, 700, true, 0],
+    [100, 390, 700, false, 0],
+    [20, 390, 700, true, 0],
+    [60, 700, 390, true, 0],
+    [100, 390, 700, true, 10],
+    [100, 390, 700, true, -50],
+    [90, 390, 700, false, 50],
+  ])('fov %d, %dx%d, 긴 변=%s, 보정 %d', (fov, w, h, longEdge, adjust) => {
+    const half = make({innerWidth: w, innerHeight: h}, {longEdge, adjust})(fov);
+    const expected = applyFovAdjust(panoramaHorizontalFov(fov, {width: w, height: h}, longEdge), adjust) / 2;
+    expect(half).toBeCloseTo(expected, 6);
+  });
+
+  it('fov 가 없으면(undefined) 거리뷰 초기값으로 계산한다', () => {
+    const half = make({innerWidth: 390, innerHeight: 700}, {longEdge: true, adjust: 0})(undefined);
+    expect(half).toBeCloseTo(panoramaHorizontalFov(NaN, {width: 390, height: 700}) / 2, 6);
+  });
+
+  it('라벨 목록에 실린 시야각 옵션을 페이지가 읽는다', () => {
+    expect(html).toContain('if (data.fov) { fovOpt = {longEdge: data.fov.longEdge !== false, adjust: num(data.fov.adjust, 0)}; }');
+    expect(html).toContain('var half = hHalf(pov.fov);');
+    expect(html).not.toContain('(pov.fov || 100) / 2');
+  });
+});

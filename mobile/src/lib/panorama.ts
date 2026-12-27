@@ -8,6 +8,8 @@
  *   - `pov.pan` 이 북쪽 0° 기준 시계방향
  *  틀려도 앱은 "거리뷰 사용 불가 → 시뮬레이션 배경"으로 안전하게 폴백한다.
  */
+import {FOV_ADJUST_MAX, FOV_MAX, FOV_MIN, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_LONG_EDGE_BASIS} from '../config/ar';
+
 export const NAVER_SCRIPT_KEY_PARAM = 'ncpKeyId';
 /** pov.pan → 방위각 보정값(도). 실측 후 필요하면 조정한다. */
 export const PAN_TO_AZIMUTH_OFFSET = 0;
@@ -112,6 +114,11 @@ export interface PanoLabelSet {
   band: {top: number; bottom: number};
   maxCount: number;
   items: PanoLabel[];
+  /**
+   * 시야각 환산 옵션. longEdge: pov.fov 를 화면 긴 변 기준으로 보고 가로 시야각으로 환산(lib/fov.ts),
+   * adjust: 사용자가 고른 수동 보정(도). 없으면 페이지 기본값(config 의 기준 변, 보정 0)을 쓴다.
+   */
+  fov?: {longEdge: boolean; adjust: number};
 }
 
 /** 라벨 후보를 거리뷰 페이지로 보내는 스크립트. 문자열로 두 번 감싸 페이지에서 JSON.parse 한다(코드로 실행되지 않는다). */
@@ -147,7 +154,17 @@ window.onerror = function(msg, src, line){ post({type:'error', detail:'js: ' + S
 // 시점이 바뀌는 바로 그 순간 여기서 정한다 — 드래그하는 동안 새로 시야에 들어오는 건물도 같은 프레임에 나타난다.
 var cands = [], band = {top: 120, bottom: 600}, maxCount = 8, labelEls = {}, pano = null;
 var LABEL_H = 44, GAP = 6;
+var fovOpt = {longEdge: ${PANORAMA_FOV_LONG_EDGE_BASIS}, adjust: 0};
 function wrap180(d){ return ((d % 360) + 540) % 360 - 180; }
+// pov.fov → 화면 가로 반각(도). lib/fov.ts 의 panoramaHorizontalFov + applyFovAdjust 와 같은 계산이다(테스트로 대조).
+// 렌더러가 초점거리를 긴 변 기준으로 잡으므로(스크립트 분석, 실기기 미검증) 세로 화면에서는 fov 보다 좁다.
+function hHalf(fov){
+  var f = (typeof fov === 'number' && isFinite(fov) && fov > 0 && fov < 179) ? fov : ${PANORAMA_DEFAULT_FOV};
+  var w = window.innerWidth, h = window.innerHeight;
+  if (fovOpt.longEdge && w > 0 && h > 0) { f = 2 * Math.atan(Math.tan(f * Math.PI / 360) * w / Math.max(w, h)) * 180 / Math.PI; }
+  var adj = Math.max(-${FOV_ADJUST_MAX}, Math.min(${FOV_ADJUST_MAX}, fovOpt.adjust));
+  return Math.max(${FOV_MIN}, Math.min(${FOV_MAX}, f + adj)) / 2;
+}
 // 드래그 중에는 getPov()·pov_changed 가 갱신되지 않는다(브라우저 측정: 0.8초 드래그 동안 값 고정).
 // 대신 거리뷰를 그리는 정육면체 면(cube_face_0_*)의 CSS matrix3d 가 매 프레임 바뀐다. 그 회전각 θ 는
 // 멈춰 있을 때 pan + (사진마다 다른 상수) 와 정확히 같아서(측정), 멈출 때마다 상수를 보정하고 매 프레임 θ 로 방위를 구한다.
@@ -177,7 +194,7 @@ function placeLabels(az){
   if (!pano) { return; }
   var pov = pano.getPov();
   if (typeof az !== 'number') { az = liveAzimuth(); }
-  var half = Math.max(10, Math.min(80, (pov.fov || 100) / 2));
+  var half = hHalf(pov.fov);
   var w = window.innerWidth, tanHalf = Math.tan(half * Math.PI / 180);
   // 1) 시야 안 후보, 가까운 순(목적지는 개수 상한에 밀리지 않는다)
   var vis = [];
@@ -213,6 +230,7 @@ window.__setLabels = function(json){
   var data; try { data = JSON.parse(json); } catch (e) { return; }
   if (!data || !Array.isArray(data.items)) { return; }
   if (data.band) { band = {top: num(data.band.top, 120), bottom: num(data.band.bottom, 600)}; }
+  if (data.fov) { fovOpt = {longEdge: data.fov.longEdge !== false, adjust: num(data.fov.adjust, 0)}; }
   maxCount = Math.max(1, Math.min(20, num(data.maxCount, 8)));
   var root = document.getElementById('labels'), keep = {};
   cands = [];
@@ -245,7 +263,7 @@ var STEP_M = 18, touch = null;
 function stepToward(clientX){
   if (!pano) { return; }
   var pov = pano.getPov(), ll = pano.getPosition(); if (!ll) { return; }
-  var half = Math.max(10, Math.min(80, (pov.fov || 100) / 2)), w = window.innerWidth;
+  var half = hHalf(pov.fov), w = window.innerWidth;
   var rel = Math.atan(((clientX - w / 2) / (w / 2)) * Math.tan(half * Math.PI / 180)) * 180 / Math.PI;
   var b = (pov.pan + ${PAN_TO_AZIMUTH_OFFSET} + rel) * Math.PI / 180, la = ll.lat(), lo = ll.lng();
   pano.setPosition(new naver.maps.LatLng(la + STEP_M * Math.cos(b) / 110574, lo + STEP_M * Math.sin(b) / (111320 * Math.cos(la * Math.PI / 180))));
@@ -265,7 +283,7 @@ window.addEventListener('touchend', function(e){
 function create(){
   pano = new naver.maps.Panorama('pano', {
     position: new naver.maps.LatLng(${lat}, ${lon}),
-    pov: {pan: 0, tilt: 0, fov: 100}
+    pov: {pan: 0, tilt: 0, fov: ${PANORAMA_DEFAULT_FOV}}
   });
   window.__setPos = function(la, lo){ pano.setPosition(new naver.maps.LatLng(la, lo)); };
   window.__setPan = function(pan){ var p = pano.getPov(); pano.setPov({pan: pan, tilt: p.tilt, fov: p.fov}); };
