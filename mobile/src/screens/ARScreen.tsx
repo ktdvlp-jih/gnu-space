@@ -32,7 +32,18 @@ import {AppText} from '../ui/AppText';
 import {Glass} from '../ui/Glass';
 import {useFloatingInsets} from '../ui/useFloatingInsets';
 import {useExploreTop} from './ExploreScreen';
-import {AR_LABEL_ANIM_MS, AR_LABEL_UPDATE_MS, AR_TEST_LOCATION_ENABLED, DEFAULT_MAX_DISTANCE, MAX_LABELS} from '../config/ar';
+import {
+  AR_FOV_CONTROL_ENABLED,
+  AR_LABEL_ANIM_MS,
+  AR_LABEL_UPDATE_MS,
+  AR_TEST_LOCATION_ENABLED,
+  DEFAULT_MAX_DISTANCE,
+  MAX_LABELS,
+} from '../config/ar';
+import {useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {RootStackParamList} from '../navigation/types';
+import {AR_CONTROLS_TOGGLE_SIZE, ArControlsToggle} from '../components/ArControlsToggle';
 import {resolveArLocation} from '../lib/arTestLocation';
 import {ArTestLocationToggle} from '../components/ArTestLocationToggle';
 import {applyFovAdjust, resolveCameraFov} from '../lib/fov';
@@ -63,6 +74,11 @@ export function ARScreen() {
   const exploreTop = useExploreTop();
   const {tabBottom, aboveTabBar} = useFloatingInsets();
   const setRouteTargetId = useAppStore(s => s.setRouteTargetId);
+  const controlsHidden = useAppStore(s => s.arControlsHidden);
+  const setControlsHidden = useAppStore(s => s.setArControlsHidden);
+  // 라벨을 누르면 건물 상세(카메라는 화면 포커스를 잃으면 useSessionActive 로 멈춘다)
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const openBuilding = useCallback((id: number) => navigation.navigate('BuildingDetail', {buildingId: id}), [navigation]);
   const routeTargetId = useAppStore(s => s.routeTargetId);
   const routing = routeTargetId !== null;
   const destination = useMemo(() => (buildings ?? []).find(b => b.id === routeTargetId) ?? null, [buildings, routeTargetId]);
@@ -257,6 +273,7 @@ export function ARScreen() {
         loading={isLoading}
         variant="card"
         animateMs={AR_LABEL_ANIM_MS}
+        onPress={openBuilding}
       />
       {routing ? (
         <RouteHud
@@ -272,23 +289,36 @@ export function ARScreen() {
         />
       ) : (
         <>
-          <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64} />
-          <FovControl fovDeg={fovDeg} adjust={fovAdjust} onChange={setFovAdjust} top={exploreTop + 64 + DISTANCE_CHIPS_HEIGHT + 8} />
-          {AR_TEST_LOCATION_ENABLED ? (
-            <ArTestLocationToggle on={testLocationOn} onChange={setTestLocationOn} top={exploreTop + 64} />
-          ) : null}
-          <View style={[styles.statusBar, {bottom: aboveTabBar}]} pointerEvents="none">
-            <Glass radius={999} style={styles.statusPill}>
-              <AppText weight="semibold" size={12}>
-                {ar.phase === 'native'
-                  ? `AR 세션(${tracking})`
-                  : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}
-                {testLocation ? ' · 테스트 위치(캠퍼스 중심)' : ''}
-                {awayFromCampus(location) !== null ? ` · 캠퍼스에서 ${awayText(awayFromCampus(location)!)} (AR 가상으로 체험하세요)` : ''}
-                {inside ? ` · ${inside}` : ''} · 방위 {smoothAz.toFixed(0)}° · 보이는 건물 {overlay.markers.length}
-              </AppText>
-            </Glass>
-          </View>
+          {/* 화면 도구 숨기기: 숨기면 이 버튼과 건물 라벨만 남는다 */}
+          <ArControlsToggle hidden={controlsHidden} onChange={setControlsHidden} top={exploreTop + 64} />
+          {controlsHidden ? null : (
+            <>
+              <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64 + AR_CONTROLS_TOGGLE_SIZE + 8} />
+              {AR_FOV_CONTROL_ENABLED ? (
+                <FovControl
+                  fovDeg={fovDeg}
+                  adjust={fovAdjust}
+                  onChange={setFovAdjust}
+                  top={exploreTop + 64 + AR_CONTROLS_TOGGLE_SIZE + 8 + DISTANCE_CHIPS_HEIGHT + 8}
+                />
+              ) : null}
+              {AR_TEST_LOCATION_ENABLED ? (
+                <ArTestLocationToggle on={testLocationOn} onChange={setTestLocationOn} top={exploreTop + 64} />
+              ) : null}
+              <View style={[styles.statusBar, {bottom: aboveTabBar}]} pointerEvents="none">
+                <Glass radius={999} style={styles.statusPill}>
+                  <AppText weight="semibold" size={12}>
+                    {ar.phase === 'native'
+                      ? `AR 세션(${tracking})`
+                      : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}
+                    {testLocation ? ' · 테스트 위치(캠퍼스 중심)' : ''}
+                    {awayFromCampus(location) !== null ? ` · 캠퍼스에서 ${awayText(awayFromCampus(location)!)} (AR 가상으로 체험하세요)` : ''}
+                    {inside ? ` · ${inside}` : ''} · 방위 {smoothAz.toFixed(0)}° · 보이는 건물 {overlay.markers.length}
+                  </AppText>
+                </Glass>
+              </View>
+            </>
+          )}
         </>
       )}
     </View>

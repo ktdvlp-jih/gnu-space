@@ -27,6 +27,8 @@ export type PanoramaMessage =
   | {type: 'pov'; pan: number; tilt: number; fov: number}
   | {type: 'position'; lat: number; lon: number}
   | {type: 'step'}
+  /** 거리뷰 안 라벨을 눌렀다(건물 id) */
+  | {type: 'label'; id: number}
   | {type: 'authFailed'}
   | {type: 'error'; detail?: string};
 
@@ -55,6 +57,8 @@ export function parsePanoramaMessage(raw: string): PanoramaMessage | null {
       return typeof o.pan === 'number' && typeof o.tilt === 'number' && typeof o.fov === 'number'
         ? {type: 'pov', pan: o.pan, tilt: o.tilt, fov: o.fov}
         : null;
+    case 'label':
+      return typeof o.id === 'number' && Number.isInteger(o.id) && o.id > 0 ? {type: 'label', id: o.id} : null;
     case 'position':
       return typeof o.lat === 'number' && typeof o.lon === 'number' && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180
         ? {type: 'position', lat: o.lat, lon: o.lon}
@@ -298,7 +302,19 @@ window.__setLabels = function(json){
   for (var k in labelEls) { if (!keep[k]) { root.removeChild(labelEls[k]); delete labelEls[k]; } }
   placeLabels();
 };
-// 화면을 탭하면 그 방향으로 약 STEP_M 앞의 가장 가까운 거리뷰 지점으로 이동한다(드래그·두 손가락은 무시).
+// 탭한 자리의 라벨(건물 id). 라벨은 터치를 받지 않아(pointer-events:none) 어디서 시작해도 드래그가 되므로,
+// 탭이 끝난 좌표로 직접 찾는다. 흐린(투명도 0.3 미만) 라벨은 제외하고, 겹치면 위(z 큰) 라벨. 움직이는 라벨이라 10px 여유.
+function labelAt(x, y){
+  var best = null, bestZ = -1;
+  for (var id in labelEls) {
+    var el = labelEls[id];
+    if (!(parseFloat(el.style.opacity) >= 0.3)) { continue; }
+    var r = el.firstChild.getBoundingClientRect(), z = parseInt(el.style.zIndex || '0', 10);
+    if (x >= r.left - 10 && x <= r.right + 10 && y >= r.top - 10 && y <= r.bottom + 10 && z > bestZ) { best = id; bestZ = z; }
+  }
+  return best;
+}
+// 화면을 탭하면 그 방향으로 약 STEP_M 앞의 가장 가까운 거리뷰 지점으로 이동한다(드래그·두 손가락은 무시). 라벨을 탭하면 이동 대신 건물 상세.
 var STEP_M = 18, touch = null;
 function stepToward(clientX){
   if (!pano) { return; }
@@ -316,7 +332,10 @@ window.addEventListener('touchstart', function(e){
 window.addEventListener('touchcancel', function(){ dragging = false; touch = null; }, {passive: true, capture: true});
 window.addEventListener('touchend', function(e){
   var t = e.changedTouches[0];
-  if (touch && Math.abs(t.clientX - touch.x) < 10 && Math.abs(t.clientY - touch.y) < 10 && Date.now() - touch.at < 350) { stepToward(t.clientX); }
+  if (touch && Math.abs(t.clientX - touch.x) < 10 && Math.abs(t.clientY - touch.y) < 10 && Date.now() - touch.at < 350) {
+    var hit = labelAt(t.clientX, t.clientY);
+    if (hit !== null) { post({type: 'label', id: Number(hit)}); } else { stepToward(t.clientX); }
+  }
   touch = null;
   if (e.touches.length === 0) { dragging = false; setTimeout(calibrate, 600); }
 }, {passive: true, capture: true});

@@ -10,7 +10,11 @@ import {KindIcon} from '../components/KindIcon';
 import {PanoramaView} from '../components/PanoramaView';
 import {RouteHud} from '../components/RouteHud';
 import {VirtualMiniMap} from '../components/VirtualMiniMap';
-import {DEFAULT_MAX_DISTANCE, MAX_LABELS, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_LONG_EDGE_BASIS} from '../config/ar';
+import {AR_FOV_CONTROL_ENABLED, DEFAULT_MAX_DISTANCE, MAX_LABELS, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_LONG_EDGE_BASIS} from '../config/ar';
+import {useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {RootStackParamList} from '../navigation/types';
+import {AR_CONTROLS_TOGGLE_SIZE, ArControlsToggle} from '../components/ArControlsToggle';
 import {applyFovAdjust, panoramaHorizontalFov} from '../lib/fov';
 import {NAVER_NATIVE_MAP_ENABLED, NAVER_PANORAMA_ENABLED} from '../config/naver';
 import {useBuildings, useContainingBuilding} from '../hooks/useBuildings';
@@ -87,6 +91,11 @@ export function VirtualARScreen() {
   const exploreTop = useExploreTop();
   const {tabBottom, aboveTabBar} = useFloatingInsets();
   const setRouteTargetId = useAppStore(s => s.setRouteTargetId);
+  const controlsHidden = useAppStore(s => s.arControlsHidden);
+  const setControlsHidden = useAppStore(s => s.setArControlsHidden);
+  // 라벨(시뮬레이션 배경·거리뷰 안)을 누르면 건물 상세
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const openBuilding = useCallback((id: number) => navigation.navigate('BuildingDetail', {buildingId: id}), [navigation]);
   const siteRequest = useAppStore(s => s.virtualSiteRequest);
   // 길안내(가상으로 미리 걷기): 거리뷰 위치가 현재 위치, 거리뷰 시점이 방위
   const guideInfo = useRouteGuide(here, azimuth);
@@ -120,8 +129,10 @@ export function VirtualARScreen() {
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => {
-          last.current = 0;
+        // 라벨 위에서 시작한 터치는 라벨(누르기)이 먼저 받는다. 손가락이 6px 넘게 움직이면 드래그 회전으로 가져온다.
+        onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dx) > 6,
+        onPanResponderGrant: (_e, g) => {
+          last.current = g.dx;
         },
         onPanResponderMove: (_e, g) => {
           const delta = g.dx - last.current;
@@ -365,6 +376,7 @@ export function VirtualARScreen() {
             labels={panoLabels}
             onFov={setFov}
             onPosition={onPanoPosition}
+            onLabelPress={openBuilding}
             turnTo={turnTo}
             onUnavailable={onUnavailable}
           />
@@ -374,7 +386,14 @@ export function VirtualARScreen() {
             <View style={styles.ground} />
           </View>
         )}
-        <ArOverlay markers={pano === 'on' ? [] : markers} pinnedEdge={overlay.pinnedEdge} pinnedId={guideInfo.targetId} loading={isLoading} variant="card" />
+        <ArOverlay
+          markers={pano === 'on' ? [] : markers}
+          pinnedEdge={overlay.pinnedEdge}
+          pinnedId={guideInfo.targetId}
+          loading={isLoading}
+          variant="card"
+          onPress={openBuilding}
+        />
 
         {routing ? (
           <RouteHud
@@ -390,29 +409,45 @@ export function VirtualARScreen() {
           />
         ) : (
           <>
-            {/* 상단: 방위·보이는 건물 수 + 현재 가상 위치 */}
+            {/* 상단: 방위·보이는 건물 수 + 현재 가상 위치. 화면 도구를 숨겨도 거리뷰 안내(panoNote)는 남긴다 */}
             <View style={[styles.topBox, {top: exploreTop}]} pointerEvents="none">
-              <Glass radius={radius.pill} style={styles.pill}>
-                <CompassIcon size={18} color={colors.primary} />
-                <AppText weight="bold" size={14} numberOfLines={1}>
-                  방위 {azimuth.toFixed(0)}° · 보이는 건물 {markers.length}개
-                </AppText>
-              </Glass>
-              <AppText weight="semibold" size={12} color="#fff" style={styles.shadowText}>
-                {site.name}{inside ? ` (${inside})` : ''}{pano === 'off' ? ' · 좌우로 드래그' : ''}
-              </AppText>
+              {controlsHidden ? null : (
+                <>
+                  <Glass radius={radius.pill} style={styles.pill}>
+                    <CompassIcon size={18} color={colors.primary} />
+                    <AppText weight="bold" size={14} numberOfLines={1}>
+                      방위 {azimuth.toFixed(0)}° · 보이는 건물 {markers.length}개
+                    </AppText>
+                  </Glass>
+                  <AppText weight="semibold" size={12} color="#fff" style={styles.shadowText}>
+                    {site.name}{inside ? ` (${inside})` : ''}{pano === 'off' ? ' · 좌우로 드래그' : ''}
+                  </AppText>
+                </>
+              )}
               {panoNote ? (
                 <AppText weight="semibold" size={12} color="#FFE2A8" style={[styles.shadowText, styles.note]}>
                   {panoNote}
                 </AppText>
               ) : null}
             </View>
-            <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64} />
-            <FovControl fovDeg={fovDeg} adjust={fovAdjust} onChange={setFovAdjust} top={exploreTop + 64 + DISTANCE_CHIPS_HEIGHT + 8} />
-            {NAVER_NATIVE_MAP_ENABLED ? (
-              <VirtualMiniMap buildings={buildings ?? []} site={{name: site.name, ...here}} onSelect={onSelect} top={exploreTop + 64} heading={azimuth} />
-            ) : null}
-
+            {/* 화면 도구 숨기기: 숨기면 이 버튼과 건물 라벨(·하단 시트)만 남는다 */}
+            <ArControlsToggle hidden={controlsHidden} onChange={setControlsHidden} top={exploreTop + 64} />
+            {controlsHidden ? null : (
+              <>
+                <DistanceChips value={maxDistance} onChange={setMaxDistance} top={exploreTop + 64 + AR_CONTROLS_TOGGLE_SIZE + 8} />
+                {AR_FOV_CONTROL_ENABLED ? (
+                  <FovControl
+                    fovDeg={fovDeg}
+                    adjust={fovAdjust}
+                    onChange={setFovAdjust}
+                    top={exploreTop + 64 + AR_CONTROLS_TOGGLE_SIZE + 8 + DISTANCE_CHIPS_HEIGHT + 8}
+                  />
+                ) : null}
+                {NAVER_NATIVE_MAP_ENABLED ? (
+                  <VirtualMiniMap buildings={buildings ?? []} site={{name: site.name, ...here}} onSelect={onSelect} top={exploreTop + 64} heading={azimuth} />
+                ) : null}
+              </>
+            )}
           </>
         )}
       </View>
