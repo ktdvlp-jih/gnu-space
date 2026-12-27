@@ -44,7 +44,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation/types';
 import {AR_CONTROLS_TOGGLE_SIZE, ArControlsToggle} from '../components/ArControlsToggle';
-import {resolveArLocation} from '../lib/arTestLocation';
+import {AR_TEST_POINT_NAME, resolveArLocation} from '../lib/arTestLocation';
 import {ArTestLocationToggle} from '../components/ArTestLocationToggle';
 import {applyFovAdjust, resolveCameraFov} from '../lib/fov';
 import {computeOverlays, containingLabel, HYST_METERS, type OverlayResult} from '../lib/arOverlay';
@@ -61,7 +61,7 @@ export function ARScreen() {
   const device = useCameraDevice('back');
   const {hasPermission, requestPermission} = useCameraPermission();
   const {location: gpsLocation} = useUserLocation(true, active);
-  // 개발 빌드에서는 위치를 캠퍼스 중심으로 고정해 볼 수 있다(카메라·나침반은 실제). 출시 빌드는 항상 GPS.
+  // 개발 빌드에서는 위치를 테스트 위치(교육문화센터 앞)로 고정해 볼 수 있다(카메라·나침반은 실제). 출시 빌드는 항상 GPS.
   const [testLocationOn, setTestLocationOn] = useState(false);
   const {location, isTest: testLocation} = resolveArLocation(gpsLocation, testLocationOn, AR_TEST_LOCATION_ENABLED);
   // 거리 상한(50/100/200m). 히스테리시스 여유(+15m)까지 서버에서 받아 둔다.
@@ -104,7 +104,8 @@ export function ARScreen() {
   const [nativePose, setNativePose] = useState<ArPoseEvent | null>(null);
   // 카메라 모드, 또는 네이티브 포즈가 상대 yaw(ARCore)라 나침반 보정이 필요할 때 센서를 켠다
   const needCompass = cameraMode || (ar.phase === 'native' && nativePose?.absolute === false);
-  const {sensor: compass} = useSensors(active && needCompass);
+  // 위치를 넘겨 자북 → 진북 편각을 맞춘다(건물 방위는 진북 기준)
+  const {sensor: compass} = useSensors(active && needCompass, location);
   const calibrator = useMemo(() => createHeadingCalibrator(), []);
   const [tracking, setTracking] = useState('normal');
   const win = Dimensions.get('window');
@@ -154,15 +155,20 @@ export function ARScreen() {
     }
   }, [cameraMode, hasPermission, requestPermission]);
 
-  let azimuth = compass.azimuth;
+  // 방위를 아직 모르면 null — 센서 첫 값을 받기 전의 0 을 북쪽으로 쓰지 않는다(그동안 라벨·길안내 화살표를 그리지 않는다)
+  const compassAz = compass.valid ? compass.azimuth : null;
+  let azimuth: number | null = compassAz;
   if (ar.phase === 'native' && nativePose) {
     azimuth = nativePose.absolute
       ? nativePose.azimuth
-      : calibrator.toAbsolute(nativePose.azimuth, compass.azimuth) ?? compass.azimuth;
+      : calibrator.toAbsolute(nativePose.azimuth, compassAz) ?? compassAz;
   }
 
   // 나침반 노이즈로 라벨이 떨지 않도록 순환 저역통과로 평활화한다
   const smoothAz = useMemo(() => {
+    if (azimuth === null) {
+      return smoothed.current;
+    }
     smoothed.current = smoothAzimuth(smoothed.current, azimuth);
     return smoothed.current;
   }, [azimuth]);
@@ -171,7 +177,9 @@ export function ARScreen() {
   // 위치를 다시 정하고, 라벨은 주기보다 조금 긴 시간 동안 새 위치로 미끄러진다(ArOverlay animateMs) — 주기 사이도 끊기지 않는다.
   const headingAvg = useMemo(() => createAngleAverager(), []);
   useEffect(() => {
-    headingAvg.add(smoothAz);
+    if (smoothAz !== null) {
+      headingAvg.add(smoothAz);
+    }
   }, [headingAvg, smoothAz]);
   const band = useMemo(
     () =>
@@ -188,6 +196,13 @@ export function ARScreen() {
   const tick = useCallback(() => {
     const l = latest.current;
     const az = headingAvg.take() ?? l.azimuth;
+    if (az === null) {
+      // 방위를 아직 모른다 — 라벨을 그리지 않는다
+      prevVisible.current = new Set();
+      setOverlay({markers: [], visibleIds: new Set(), pinnedEdge: null});
+      setShown([]);
+      return;
+    }
     const next = computeOverlays({
       position: l.location,
       nearby: l.nearby,
@@ -214,11 +229,12 @@ export function ARScreen() {
   }, [active, tick]);
   // 사용자가 바꾼 설정(테스트 위치 포함)·화면 크기·위치 확보·건물 목록 도착은 다음 주기를 기다리지 않고 바로 반영한다
   const hasLocation = location != null;
+  const headingKnown = smoothAz !== null;
   useEffect(() => {
     if (active) {
       tick();
     }
-  }, [active, tick, maxDistance, fovDeg, routeTargetId, band, viewport.width, hasLocation, isLoading, testLocation]);
+  }, [active, tick, maxDistance, fovDeg, routeTargetId, band, viewport.width, hasLocation, isLoading, testLocation, headingKnown]);
   const guideInfo = useRouteGuide(location, smoothAz);
 
   if (ar.phase === 'resolving' || ar.phase === 'releasing') {
@@ -311,9 +327,9 @@ export function ARScreen() {
                     {ar.phase === 'native'
                       ? `AR 세션(${tracking})`
                       : `카메라+센서 모드${ar.fallbackReason ? ` — ${ar.fallbackReason}` : ''}`}
-                    {testLocation ? ' · 테스트 위치(캠퍼스 중심)' : ''}
+                    {testLocation ? ` · 테스트 위치(${AR_TEST_POINT_NAME})` : ''}
                     {awayFromCampus(location) !== null ? ` · 캠퍼스에서 ${awayText(awayFromCampus(location)!)} (AR 가상으로 체험하세요)` : ''}
-                    {inside ? ` · ${inside}` : ''} · 방위 {smoothAz.toFixed(0)}° · 보이는 건물 {overlay.markers.length}
+                    {inside ? ` · ${inside}` : ''} · {headingKnown ? `방위 ${smoothAz!.toFixed(0)}°` : '방위 확인 중'} · 보이는 건물 {overlay.markers.length}
                   </AppText>
                 </Glass>
               </View>

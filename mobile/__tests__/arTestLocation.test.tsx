@@ -1,7 +1,6 @@
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {ArTestLocationToggle} from '../src/components/ArTestLocationToggle';
-import {CAMPUS_POINT} from '../src/lib/campus';
 import {AR_TEST_POINT, resolveArLocation} from '../src/lib/arTestLocation';
 import {nearbyFromBuildings} from '../src/lib/geo';
 
@@ -12,8 +11,8 @@ describe('resolveArLocation — AR 현장 테스트 위치', () => {
     expect(resolveArLocation(gps, false, true)).toEqual({location: gps, isTest: false});
     expect(resolveArLocation(null, false, true)).toEqual({location: null, isTest: false});
   });
-  it('켜면 GPS 와 무관하게 캠퍼스 중심(GPS 가 아직 없어도)', () => {
-    expect(resolveArLocation(gps, true, true)).toEqual({location: CAMPUS_POINT, isTest: true});
+  it('켜면 GPS 와 무관하게 테스트 위치(GPS 가 아직 없어도)', () => {
+    expect(resolveArLocation(gps, true, true)).toEqual({location: AR_TEST_POINT, isTest: true});
     expect(resolveArLocation(null, true, true).location).toBe(AR_TEST_POINT);
   });
   it('기능이 꺼진 빌드(출시)에서는 켜져 있어도 항상 GPS', () => {
@@ -23,7 +22,7 @@ describe('resolveArLocation — AR 현장 테스트 위치', () => {
     expect(resolveArLocation(gps, true, true).location).toBe(resolveArLocation(null, true, true).location);
   });
   it('멀리 있어도 테스트 위치를 켜면 캠퍼스 건물이 반경 안에 들어온다', () => {
-    const b = {id: 1, legacyBuildNum: 1, wifi: false, imageUrl: null, name: '중앙도서관', college: null, latitude: CAMPUS_POINT.latitude + 0.0005, longitude: CAMPUS_POINT.longitude};
+    const b = {id: 1, legacyBuildNum: 1, wifi: false, imageUrl: null, name: '교육문화센터', college: null, latitude: AR_TEST_POINT.latitude + 0.0005, longitude: AR_TEST_POINT.longitude};
     expect(nearbyFromBuildings([b], resolveArLocation(gps, false, true).location, 200)).toHaveLength(0);
     expect(nearbyFromBuildings([b], resolveArLocation(gps, true, true).location, 200)).toHaveLength(1);
   });

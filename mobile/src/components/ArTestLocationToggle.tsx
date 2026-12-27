@@ -11,14 +11,14 @@ interface Props {
   top: number;
 }
 
-/** 개발 빌드 전용: AR 현장 위치를 캠퍼스 중심으로 고정/해제(config/ar.ts AR_TEST_LOCATION_ENABLED) */
+/** 개발 빌드 전용: AR 현장 위치를 테스트 위치(lib/arTestLocation.ts AR_TEST_POINT)로 고정/해제 */
 export function ArTestLocationToggle({on, onChange, top}: Props) {
   return (
     <Glass radius={999} style={[styles.box, {top}]}>
       <TouchableOpacity
         onPress={() => onChange(!on)}
         accessibilityRole="switch"
-        accessibilityLabel="테스트 위치(캠퍼스 중심) 사용"
+        accessibilityLabel="테스트 위치(교육문화센터 앞) 사용"
         accessibilityState={{checked: on}}
         style={[styles.button, on && styles.on]}>
         <PinIcon size={14} color={on ? '#fff' : colors.primary} />
