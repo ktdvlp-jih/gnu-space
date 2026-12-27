@@ -24,6 +24,7 @@ import {ArOverlay} from '../components/ArOverlay';
 import {DISTANCE_CHIPS_HEIGHT, DistanceChips} from '../components/DistanceChips';
 import {FovControl} from '../components/FovControl';
 import {RouteHud} from '../components/RouteHud';
+import {RoutePathLine} from '../components/RoutePathLine';
 import {useRouteGuide} from '../hooks/useRouteGuide';
 import {awayFromCampus, awayText} from '../lib/campus';
 import {haversineMeters} from '../lib/geo';
@@ -291,6 +292,17 @@ export function ARScreen() {
         animateMs={AR_LABEL_ANIM_MS}
         onPress={openBuilding}
       />
+      {routing && guideInfo.route && location && smoothAz !== null ? (
+        // 실제 길(보행로)을 화면 바닥에 그린다. 네이티브 AR 이면 카메라 위아래 기울기까지 반영(폴백 카메라는 세워 든 것으로 본다)
+        <RoutePathLine
+          points={guideInfo.route.points}
+          here={location}
+          azimuth={smoothAz}
+          fovDeg={fovDeg}
+          viewport={viewport}
+          pitchDeg={ar.phase === 'native' && nativePose ? nativePose.pitch : 0}
+        />
+      ) : null}
       {routing ? (
         <RouteHud
           destinationName={destination?.name ?? '목적지'}

@@ -9,6 +9,7 @@ import {CompassIcon, PinIcon} from '../components/icons';
 import {KindIcon} from '../components/KindIcon';
 import {PanoramaView} from '../components/PanoramaView';
 import {RouteHud} from '../components/RouteHud';
+import {RoutePathLine} from '../components/RoutePathLine';
 import {VirtualMiniMap} from '../components/VirtualMiniMap';
 import {AR_FOV_CONTROL_ENABLED, DEFAULT_MAX_DISTANCE, MAX_LABELS, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_LONG_EDGE_BASIS} from '../config/ar';
 import {useNavigation} from '@react-navigation/native';
@@ -395,6 +396,10 @@ export function VirtualARScreen() {
           onPress={openBuilding}
         />
 
+        {routing && guideInfo.route && pano === 'off' ? (
+          // 시뮬레이션 배경에서는 길 모양을 바닥에 그린다(거리뷰 위 그리기는 거리뷰 페이지 작업이 필요해 아직 없다)
+          <RoutePathLine points={guideInfo.route.points} here={here} azimuth={azimuth} fovDeg={fovDeg} viewport={viewport} />
+        ) : null}
         {routing ? (
           <RouteHud
             destinationName={destination?.name ?? '목적지'}
