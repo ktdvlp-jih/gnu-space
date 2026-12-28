@@ -66,6 +66,12 @@ export function useSensors(enabled = true, location?: {latitude: number; longitu
     return () => {
       mounted = false;
       clearInterval(interval);
+      // 껐다 다시 켜면 새 값이 올 때까지 이전 값을 "유효"로 쓰지 않는다(ARCore 방위 보정에 오래된 값이 섞이지 않게).
+      // 값 자체는 남겨 둔다 — 지도 방향 표시(heading)는 valid 를 보지 않으므로 그대로다.
+      if (last.current.valid) {
+        last.current = {...last.current, valid: false};
+        setData(last.current);
+      }
     };
   }, [enabled, pollMs]);
 

@@ -71,4 +71,27 @@ describe('useSensors', () => {
     expect(renders).toBe(settled + 1);
     act(() => r.unmount());
   });
+
+  it('껐다 켜면 새 값이 올 때까지 valid=false — 값은 남겨 둔다(지도 heading 은 그대로)', async () => {
+    getSensorData.mockImplementation(() => Promise.resolve({...reading}));
+    let latest: ReturnType<typeof useSensors>['sensor'] | null = null;
+    function Probe2({enabled}: {enabled: boolean}) {
+      latest = useSensors(enabled, undefined, 100).sensor;
+      return null;
+    }
+    let r!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      r = ReactTestRenderer.create(<Probe2 enabled />);
+    });
+    await advance(100);
+    expect(latest).toMatchObject({valid: true, azimuth: 10, heading: 10});
+    await act(async () => r.update(<Probe2 enabled={false} />));
+    expect(latest).toMatchObject({valid: false, azimuth: 10, heading: 10});
+    await act(async () => r.update(<Probe2 enabled />));
+    expect(latest!.valid).toBe(false); // 다시 켠 직후: 아직 새 값 없음
+    await advance(100);
+    expect(latest!.valid).toBe(true); // 같은 값이라도 valid 가 바뀌었으니 반영
+    act(() => r.unmount());
+  });
 });
+

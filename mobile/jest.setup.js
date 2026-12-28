@@ -1,3 +1,4 @@
+/* eslint-env jest */
 // 네이티브 모듈이 필요한 라이브러리는 Jest(Node)에서 로드할 수 없으므로 대체한다.
 jest.mock('react-native-maps', () => {
   const React = require('react');
