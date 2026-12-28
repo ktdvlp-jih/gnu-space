@@ -22,7 +22,7 @@ import {NAVER_NATIVE_MAP_ENABLED} from '../config/naver';
 import {useBuildings, useNearbyBuildings} from '../hooks/useBuildings';
 import {buildNearbyCards, formatDistance} from '../lib/nearbyList';
 import {useRoute} from '../hooks/useRoute';
-import {useSensors} from '../hooks/useSensors';
+import {MAP_SENSOR_POLL_MS, useSensors} from '../hooks/useSensors';
 import {awayFromCampus, awayText} from '../lib/campus';
 import {smoothAzimuth} from '../lib/arHeading';
 import {useSessionActive} from '../hooks/useSessionActive';
@@ -38,6 +38,8 @@ import {useExploreTop} from './ExploreScreen';
 
 /** 목록이 없을 때 매번 새 배열을 만들지 않는다(지도·시트가 불필요하게 다시 그려지지 않게) */
 const NO_BUILDINGS: BuildingSummary[] = [];
+/** 건물 시트 기본 단계 높이(px, 처음 재기 전 추정) */
+const BUILDING_SHEET_HEIGHT = 200;
 
 const GNU_CAMPUS = {
   latitude: 35.1532,
@@ -63,7 +65,7 @@ export function MapScreen() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   // 바라보는 방향(나침반). 화면이 활성일 때만 읽고, 나침반이 없으면(시뮬레이터) 표시하지 않는다.
   // 건물 시트가 열려 있는 동안은 읽지 않는다 — 0.2초마다의 갱신이 지도를 다시 그려 시트 끌기를 방해하지 않게.
-  const {sensor} = useSensors(active && selectedId === null);
+  const {sensor} = useSensors(active && selectedId === null, undefined, MAP_SENSOR_POLL_MS);
   const smoothed = useRef<number | null>(null);
   const heading = useMemo(() => {
     const h = sensor.heading;
@@ -117,8 +119,25 @@ export function MapScreen() {
   );
   // 건물 시트에 넘기는 함수는 고정한다(시트 내용이 지도 화면의 갱신마다 다시 그려지지 않게)
   const requestVirtualSite = useAppStore(s => s.requestVirtualSite);
-  const closeSheet = useCallback(() => setSelectedId(null), []);
-  const selectBuilding = useCallback((id: number) => setSelectedId(id), []);
+  // 바닥 시트는 한 번에 하나: 건물을 고르면 주변 건물 시트는 감추고(내리지 않음) 건물 시트를 띄운다.
+  // 건물 시트가 닫히기 시작하면 주변 건물 시트를 바로 다시 보인다 — 접어 둔 단계·스크롤·칩 그대로(처음 화면으로 다시 올라오지 않는다).
+  const [buildingClosing, setBuildingClosing] = useState(false);
+  const closeSheet = useCallback(() => {
+    setBuildingClosing(false);
+    setSelectedId(null);
+  }, []);
+  const onBuildingClosing = useCallback(() => setBuildingClosing(true), []);
+  // 건물 시트 높이(미니·기본·전체) — 건물 시트가 떠 있는 동안 도식 지도의 확대 버튼·출처를 그 위에 둔다
+  const [buildingHeight, setBuildingHeight] = useState(BUILDING_SHEET_HEIGHT);
+  const onBuildingHeight = useCallback((height: number) => {
+    if (Number.isFinite(height) && height > 0) {
+      setBuildingHeight(height);
+    }
+  }, []);
+  const selectBuilding = useCallback((id: number) => {
+    setBuildingClosing(false);
+    setSelectedId(id);
+  }, []);
   const openFloors = useCallback((id: number) => navigation.navigate('BuildingDetail', {buildingId: id}), [navigation]);
   const routeToSelected = useCallback(() => {
     if (selected) {
@@ -187,8 +206,8 @@ export function MapScreen() {
             focusNonce={schematicFocus}
             onOutOfRange={() => Alert.alert('내 위치', '현재 위치가 캠퍼스 도식 지도 범위 밖입니다.')}
             insetTop={exploreTop}
-            insetBottom={routing ? tabBottom + 140 : aboveTabBar + panelHeight}
-            onSelect={b => setSelectedId(b.id)}
+            insetBottom={routing ? tabBottom + 140 : aboveTabBar + (selected ? buildingHeight : panelHeight)}
+            onSelect={b => selectBuilding(b.id)}
           />
         ) : (
           <NaverCampusMap
@@ -265,21 +284,19 @@ export function MapScreen() {
             </Glass>
           </>
         ) : (
-          // 건물 시트가 열려 있는 동안 주변 건물 시트는 내린다(가려진 시트를 남겨 두지 않는다). 건물 시트가 닫히면 다시 올라온다.
-          selected ? null : (
-            <NearbyPanel
-              nearby={nearby}
-              buildings={buildings ?? NO_BUILDINGS}
-              loading={nearbyLoading}
-              top={exploreTop}
-              bottom={aboveTabBar}
-              onSelect={selectBuilding}
-              onOpenFloors={openFloors}
-              onRoute={startRoute}
-              onHeight={onPanelHeight}
-              note={awayNote}
-            />
-          )
+          <NearbyPanel
+            nearby={nearby}
+            buildings={buildings ?? NO_BUILDINGS}
+            loading={nearbyLoading}
+            top={exploreTop}
+            bottom={aboveTabBar}
+            onSelect={selectBuilding}
+            onOpenFloors={openFloors}
+            onRoute={startRoute}
+            onHeight={onPanelHeight}
+            note={awayNote}
+            hidden={selected !== null && !buildingClosing}
+          />
         )}
         {selected && !routing ? (
           <BuildingSheet
@@ -288,9 +305,12 @@ export function MapScreen() {
             top={exploreTop}
             bottom={aboveTabBar}
             onClose={closeSheet}
+            onClosing={onBuildingClosing}
+            onHeight={onBuildingHeight}
             onRoute={routeToSelected}
             onOpenDetail={openSelectedDetail}
             onOpenAr={openSelectedAr}
+            backLabel={`주변 건물 ${nearby?.length ?? 0}개`}
           />
         ) : null}
       </View>

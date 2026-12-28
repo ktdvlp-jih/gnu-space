@@ -47,6 +47,7 @@ import type {RootStackParamList} from '../navigation/types';
 import {AR_CONTROLS_TOGGLE_SIZE, ArControlsToggle} from '../components/ArControlsToggle';
 import {AR_TEST_POINT_NAME, resolveArLocation} from '../lib/arTestLocation';
 import {ArTestLocationToggle} from '../components/ArTestLocationToggle';
+import {BuildingSheet} from '../components/BuildingSheet';
 import {applyFovAdjust, resolveCameraFov} from '../lib/fov';
 import {computeOverlays, containingLabel, HYST_METERS, type OverlayResult} from '../lib/arOverlay';
 import {createAngleAverager, exitX, withExiting, type DisplayMarker} from '../lib/arLabelMotion';
@@ -77,27 +78,45 @@ export function ARScreen() {
   const setRouteTargetId = useAppStore(s => s.setRouteTargetId);
   const controlsHidden = useAppStore(s => s.arControlsHidden);
   const setControlsHidden = useAppStore(s => s.setArControlsHidden);
-  // 라벨을 누르면 건물 상세(카메라는 화면 포커스를 잃으면 useSessionActive 로 멈춘다)
+  // 라벨을 누르면 화면을 떠나지 않고 바닥에 건물 시트를 띄운다(지도·AR 가상과 같은 규칙). 자세한 정보는 시트의 '상세 보기'
+  // (건물 상세로 가면 카메라는 화면 포커스를 잃어 useSessionActive 로 멈춘다).
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const openBuilding = useCallback((id: number) => navigation.navigate('BuildingDetail', {buildingId: id}), [navigation]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const openBuilding = useCallback((id: number) => setSelectedId(id), []);
+  const closeBuilding = useCallback(() => setSelectedId(null), []);
+  const openSelectedDetail = useCallback(() => {
+    if (selectedId !== null) {
+      navigation.navigate('BuildingDetail', {buildingId: selectedId});
+    }
+  }, [navigation, selectedId]);
   const routeTargetId = useAppStore(s => s.routeTargetId);
   const routing = routeTargetId !== null;
+  const routeToSelected = useCallback(() => {
+    if (selectedId !== null) {
+      setSelectedId(null);
+      setRouteTargetId(selectedId);
+    }
+  }, [selectedId, setRouteTargetId]);
+  // 강조(핀)할 건물: 길안내 중이면 목적지, 아니면 시트에 띄운 건물 — 거리 상한 밖이어도 라벨·가장자리 안내를 유지한다
+  const pinnedId = routeTargetId ?? selectedId;
   const destination = useMemo(() => (buildings ?? []).find(b => b.id === routeTargetId) ?? null, [buildings, routeTargetId]);
+  const selected = useMemo(() => (buildings ?? []).find(b => b.id === selectedId) ?? null, [buildings, selectedId]);
+  const pinned = destination ?? selected;
   const nearby = useMemo(() => {
     const list = nearbyFromBuildings(buildings, location, maxDistance + HYST_METERS);
-    // 목적지는 거리 상한 밖이어도 넣는다(시야 안이면 라벨, 밖이면 가장자리 안내)
-    if (destination && location && !list.some(b => b.id === destination.id)) {
+    // 목적지(또는 고른 건물)는 거리 상한 밖이어도 넣는다(시야 안이면 라벨, 밖이면 가장자리 안내)
+    if (pinned && location && !list.some(b => b.id === pinned.id)) {
       list.push({
-        id: destination.id,
-        name: destination.name,
-        latitude: destination.latitude,
-        longitude: destination.longitude,
-        college: destination.college,
-        distanceMeters: haversineMeters(location.latitude, location.longitude, destination.latitude, destination.longitude),
+        id: pinned.id,
+        name: pinned.name,
+        latitude: pinned.latitude,
+        longitude: pinned.longitude,
+        college: pinned.college,
+        distanceMeters: haversineMeters(location.latitude, location.longitude, pinned.latitude, pinned.longitude),
       });
     }
     return list;
-  }, [buildings, location, maxDistance, destination]);
+  }, [buildings, location, maxDistance, pinned]);
   const isLoading = buildings === undefined;
   const {data: containing} = useContainingBuilding(location?.latitude, location?.longitude);
   const inside = containingLabel(containing);
@@ -190,8 +209,8 @@ export function ARScreen() {
     [routing, exploreTop, viewport.height, tabBottom, aboveTabBar],
   );
   // 주기 계산은 항상 최신 입력을 읽는다(입력이 바뀔 때마다 타이머를 다시 만들지 않는다)
-  const latest = useRef({location, nearby, azimuth: smoothAz, fovDeg, maxDistance, viewport, band, routeTargetId});
-  latest.current = {location, nearby, azimuth: smoothAz, fovDeg, maxDistance, viewport, band, routeTargetId};
+  const latest = useRef({location, nearby, azimuth: smoothAz, fovDeg, maxDistance, viewport, band, pinnedId});
+  latest.current = {location, nearby, azimuth: smoothAz, fovDeg, maxDistance, viewport, band, pinnedId};
   const [overlay, setOverlay] = useState<OverlayResult>({markers: [], visibleIds: new Set(), pinnedEdge: null});
   const [shown, setShown] = useState<DisplayMarker[]>([]);
   const tick = useCallback(() => {
@@ -214,7 +233,7 @@ export function ARScreen() {
       viewport: l.viewport,
       band: l.band,
       prevVisibleIds: prevVisible.current,
-      pinnedId: l.routeTargetId,
+      pinnedId: l.pinnedId,
     });
     prevVisible.current = next.visibleIds;
     setOverlay(next);
@@ -235,7 +254,7 @@ export function ARScreen() {
     if (active) {
       tick();
     }
-  }, [active, tick, maxDistance, fovDeg, routeTargetId, band, viewport.width, hasLocation, isLoading, testLocation, headingKnown]);
+  }, [active, tick, maxDistance, fovDeg, pinnedId, band, viewport.width, hasLocation, isLoading, testLocation, headingKnown]);
   const guideInfo = useRouteGuide(location, smoothAz);
 
   if (ar.phase === 'resolving' || ar.phase === 'releasing') {
@@ -286,7 +305,7 @@ export function ARScreen() {
       <ArOverlay
         markers={shown}
         pinnedEdge={overlay.pinnedEdge}
-        pinnedId={routeTargetId}
+        pinnedId={pinnedId}
         loading={isLoading}
         variant="card"
         animateMs={AR_LABEL_ANIM_MS}
@@ -333,7 +352,8 @@ export function ARScreen() {
               {AR_TEST_LOCATION_ENABLED ? (
                 <ArTestLocationToggle on={testLocationOn} onChange={setTestLocationOn} top={exploreTop + 64} />
               ) : null}
-              <View style={[styles.statusBar, {bottom: aboveTabBar}]} pointerEvents="none">
+              {/* 건물 시트가 떠 있으면 같은 자리의 상태 줄은 감춘다(바닥에는 하나만) */}
+              <View style={[styles.statusBar, {bottom: aboveTabBar}, selected && styles.gone]} pointerEvents="none">
                 <Glass radius={999} style={styles.statusPill}>
                   <AppText weight="semibold" size={12}>
                     {ar.phase === 'native'
@@ -347,6 +367,18 @@ export function ARScreen() {
               </View>
             </>
           )}
+          {selected ? (
+            <BuildingSheet
+              key={selected.id}
+              building={selected}
+              top={exploreTop}
+              bottom={aboveTabBar}
+              onClose={closeBuilding}
+              onRoute={routeToSelected}
+              onOpenDetail={openSelectedDetail}
+              secondary="detail"
+            />
+          ) : null}
         </>
       )}
     </View>
@@ -355,6 +387,7 @@ export function ARScreen() {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#000'},
+  gone: {display: 'none'},
   center: {
     flex: 1,
     alignItems: 'center',

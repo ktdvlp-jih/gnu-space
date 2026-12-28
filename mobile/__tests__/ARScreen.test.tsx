@@ -36,6 +36,7 @@ jest.mock('../src/hooks/useUserLocation', () => ({useUserLocation: () => ({locat
 jest.mock('../src/hooks/useBuildings', () => ({
   useBuildings: () => ({data: mockState.buildings}),
   useContainingBuilding: () => ({data: []}),
+  useFloorInfo: () => ({data: undefined, isLoading: false}),
 }));
 jest.mock('../src/hooks/useSensors', () => ({
   ...jest.requireActual('../src/hooks/useSensors'),
@@ -65,7 +66,12 @@ jest.mock('@react-navigation/native', () => ({
 import {ArOverlay} from '../src/components/ArOverlay';
 import {ARScreen} from '../src/screens/ARScreen';
 
-type OverlayProps = {markers: (OverlayMarker & {exiting?: boolean})[]; onPress?: (id: number) => void; animateMs?: number};
+type OverlayProps = {
+  markers: (OverlayMarker & {exiting?: boolean})[];
+  onPress?: (id: number) => void;
+  animateMs?: number;
+  pinnedId?: number | null;
+};
 const lastOverlay = (): OverlayProps => {
   const calls = (ArOverlay as unknown as jest.Mock).mock.calls;
   return calls[calls.length - 1][0] as OverlayProps;
@@ -163,10 +169,52 @@ describe('AR 현장 화면 — 라벨 갱신 주기', () => {
 });
 
 describe('AR 현장 화면 — 라벨 누르기·화면 도구', () => {
-  it('라벨을 누르면 그 건물 상세(BuildingDetail)로 간다', async () => {
-    await mount();
+  it('라벨을 누르면 화면을 떠나지 않고 바닥에 그 건물 시트가 뜬다 — 라벨은 핀 강조, 같은 자리의 상태 줄은 감춘다', async () => {
+    const r = await mount();
+    mockState.sensor = {azimuth: 0, pitch: 0, roll: 0, valid: true};
+    rerender(r);
+    tick();
     act(() => lastOverlay().onPress!(2));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(text(r)).toContain('건물2');
+    expect(r.root.findAll(n => n.props.accessibilityLabel === '건물 정보 닫기')).not.toHaveLength(0);
+    // 돌아갈 목록이 없는 화면이라 "‹ 주변 건물" 줄은 없다
+    expect(r.root.findAll(n => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.endsWith('목록으로 돌아가기'))).toHaveLength(0);
+    tick();
+    expect(lastOverlay().pinnedId).toBe(2);
+    const statusBar = r.root.findAll(n => n.props.pointerEvents === 'none' && JSON.stringify(n.props.style ?? '').includes('"display":"none"'));
+    expect(statusBar).not.toHaveLength(0);
+  });
+
+  it('건물 시트: 상세 보기 → 건물 상세, 길찾기 → 그 건물로 길안내, ✕ → 시트만 닫힘', async () => {
+    const r = await mount();
+    // 공통 시트는 머리 부분 높이를 잰 뒤에 시트를 띄운다 — 테스트 렌더러에는 배치가 없어 직접 알려 준다
+    const openSheet = (id: number) => {
+      act(() => lastOverlay().onPress!(id));
+      act(() => {
+        // 시트 안의 배치만(화면 전체 상자는 빼고 — 그건 라벨 영역 크기다)
+        const has = (n: ReactTestRenderer.ReactTestInstance, label: string) => n.findAll(c => c.props.accessibilityLabel === label).length > 0;
+        r.root
+          .findAll(n => typeof n.props.onLayout === 'function' && has(n, '건물 정보 닫기') && !has(n, '화면 도구 숨기기'))
+          .forEach(n => n.props.onLayout({nativeEvent: {layout: {height: 160, width: 360, x: 0, y: 0}}}));
+      });
+    };
+    openSheet(2);
+    const pressText = (label: string) => {
+      const nodes = r.root.findAll(n => typeof n.props.onPress === 'function' && n.findAll(c => c.props.children === label).length > 0);
+      act(() => nodes[nodes.length - 1].props.onPress());
+    };
+    pressText('상세 보기');
     expect(mockNavigate).toHaveBeenCalledWith('BuildingDetail', {buildingId: 2});
+
+    act(() => pressable(r, '건물 정보 닫기').props.onPress());
+    expect(r.root.findAll(n => n.props.accessibilityLabel === '건물 정보 닫기')).toHaveLength(0);
+    expect(useAppStore.getState().routeTargetId).toBeNull();
+
+    openSheet(1);
+    pressText('길찾기');
+    expect(useAppStore.getState().routeTargetId).toBe(1);
+    expect(r.root.findAll(n => n.props.accessibilityLabel === '건물 정보 닫기')).toHaveLength(0);
   });
 
   it('화면 도구 숨기기: 거리 칩·시야 컨트롤·테스트 위치·상태 표시가 사라지고 다시 누르면 돌아온다', async () => {

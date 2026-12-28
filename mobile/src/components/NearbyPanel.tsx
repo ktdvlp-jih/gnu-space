@@ -32,6 +32,8 @@ interface Props {
   onHeight?: (height: number) => void;
   /** 시트 위쪽에 보여 줄 안내(예: 캠퍼스에서 멀리 있음) */
   note?: string;
+  /** 건물 시트가 이 자리를 쓰는 동안 감춘다(내리지 않음 — 닫히면 단계·스크롤·칩 그대로 바로 보인다) */
+  hidden?: boolean;
 }
 
 /** 카드 한 줄 높이(사진 84 + 이름 24 + 버튼 44 + 간격·여백) */
@@ -52,7 +54,7 @@ const GRABBER_LABEL = ['주변 건물 시트 펼치기', '주변 건물 시트 �
  * 목록은 전체 단계에서만 스크롤되고, 맨 위에서 아래로 끌면 시트가 내려간다(건물 시트의 층 목록과 같다). 닫히지 않는다.
  * 손잡이 탭: 접힘 → 중간 → 전체 → 접힘.
  */
-export const NearbyPanel = memo(function NearbyPanel({nearby, buildings, loading, top, bottom, onSelect, onOpenFloors, onRoute, onHeight, note}: Props) {
+export const NearbyPanel = memo(function NearbyPanel({nearby, buildings, loading, top, bottom, onSelect, onOpenFloors, onRoute, onHeight, note, hidden = false}: Props) {
   const sheet = useRef<CampusSheetHandle>(null);
   const [chip, setChip] = useState<NearbyChip>('all');
   const [stage, setStage] = useState(1);
@@ -113,7 +115,7 @@ export const NearbyPanel = memo(function NearbyPanel({nearby, buildings, loading
   );
 
   return (
-    <CampusSheet ref={sheet} top={top} bottom={bottom} header={header} expanded={STAGES} initialIndex={1} onIndexChange={onIndexChange}>
+    <CampusSheet ref={sheet} top={top} bottom={bottom} header={header} expanded={STAGES} initialIndex={1} onIndexChange={onIndexChange} hidden={hidden}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsBar} contentContainerStyle={styles.chips}>
         {NEARBY_CHIPS.map(c => (
           <Chip touchable={TouchableOpacity} key={c.key} label={c.label} selected={chip === c.key} onPress={() => setChip(c.key)} />

@@ -106,16 +106,28 @@ jest.mock('@gorhom/bottom-sheet', () => {
   const React = require('react');
   const {FlatList, TouchableOpacity, View} = require('react-native');
   const BottomSheet = React.forwardRef((props, ref) => {
-    // snapToIndex 는 그 단계로 가기 시작한 것처럼 onAnimate 를, close() 는 닫힘 애니메이션이 끝난 것처럼 onClose 를 부른다
+    // snapToIndex 는 그 단계로 가기 시작한 것처럼 onAnimate 를 부르고 바로 도착한 것처럼 onChange 를,
+    // close() 는 onAnimate(→-1) 뒤 닫힘 애니메이션이 끝난 것처럼 onClose 를 부른다
     const current = React.useRef(props.index ?? 0);
     React.useImperativeHandle(ref, () => ({
       snapToIndex: i => {
         props.onAnimate?.(current.current, i);
         current.current = i;
+        props.onChange?.(i);
       },
       expand: jest.fn(),
-      close: () => props.onClose?.(),
+      // 실제 라이브러리처럼 닫힘(-1)으로 가기 시작했음을 먼저 알리고, 애니메이션이 끝난 것처럼 onClose
+      close: () => {
+        props.onAnimate?.(current.current, -1);
+        current.current = -1;
+        props.onClose?.();
+      },
     }));
+    // 처음 띄우는 애니메이션이 바로 끝난 것처럼 onChange 를 부른다
+    React.useEffect(() => {
+      props.onChange?.(props.index ?? 0);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const Handle = props.handleComponent;
     return React.createElement(View, null, Handle ? React.createElement(Handle) : null, props.children);
   });

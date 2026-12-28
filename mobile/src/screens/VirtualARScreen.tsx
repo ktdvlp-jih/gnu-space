@@ -3,6 +3,7 @@ import {Dimensions, PanResponder, StyleSheet, View} from 'react-native';
 import {TouchableOpacity} from '@gorhom/bottom-sheet';
 import {FlatList} from 'react-native-gesture-handler';
 import {ArOverlay, distanceBackground} from '../components/ArOverlay';
+import {BuildingSheet} from '../components/BuildingSheet';
 import {DISTANCE_CHIPS_HEIGHT, DistanceChips} from '../components/DistanceChips';
 import {FovControl} from '../components/FovControl';
 import {CompassIcon, PinIcon} from '../components/icons';
@@ -94,29 +95,55 @@ export function VirtualARScreen() {
   const setRouteTargetId = useAppStore(s => s.setRouteTargetId);
   const controlsHidden = useAppStore(s => s.arControlsHidden);
   const setControlsHidden = useAppStore(s => s.setArControlsHidden);
-  // 라벨(시뮬레이션 배경·거리뷰 안)을 누르면 건물 상세
+  // 라벨(시뮬레이션 배경·거리뷰 안)을 누르면 하단 시트가 그 건물 정보로 바뀐다(지도·AR 현장과 같은 규칙).
+  // 주변 건물 시트는 감춰 두었다가(내리지 않음) 건물 시트가 닫히기 시작하면 펼쳐 둔 상태 그대로 바로 다시 보인다.
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const openBuilding = useCallback((id: number) => navigation.navigate('BuildingDetail', {buildingId: id}), [navigation]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [buildingClosing, setBuildingClosing] = useState(false);
+  const openBuilding = useCallback((id: number) => {
+    setBuildingClosing(false);
+    setSelectedId(id);
+  }, []);
+  const closeBuilding = useCallback(() => {
+    setBuildingClosing(false);
+    setSelectedId(null);
+  }, []);
+  const onBuildingClosing = useCallback(() => setBuildingClosing(true), []);
+  const openSelectedDetail = useCallback(() => {
+    if (selectedId !== null) {
+      navigation.navigate('BuildingDetail', {buildingId: selectedId});
+    }
+  }, [navigation, selectedId]);
+  const routeToSelected = useCallback(() => {
+    if (selectedId !== null) {
+      setSelectedId(null);
+      setRouteTargetId(selectedId);
+    }
+  }, [selectedId, setRouteTargetId]);
   const siteRequest = useAppStore(s => s.virtualSiteRequest);
   // 길안내(가상으로 미리 걷기): 거리뷰 위치가 현재 위치, 거리뷰 시점이 방위
   const guideInfo = useRouteGuide(here, azimuth);
   const routing = guideInfo.targetId !== null;
   const destination = useMemo(() => (buildings ?? []).find(b => b.id === guideInfo.targetId) ?? null, [buildings, guideInfo.targetId]);
+  const selected = useMemo(() => (buildings ?? []).find(b => b.id === selectedId) ?? null, [buildings, selectedId]);
+  // 강조(핀)할 건물: 길안내 중이면 목적지, 아니면 시트에 띄운 건물
+  const pinnedId = guideInfo.targetId ?? selectedId;
+  const pinned = destination ?? selected;
   const nearby = useMemo(() => {
     const list = nearbyFromBuildings(buildings, here, maxDistance + HYST_METERS);
-    // 목적지는 거리 상한 밖이어도 넣는다(시야 안이면 라벨, 밖이면 가장자리 안내)
-    if (destination && !list.some(b => b.id === destination.id)) {
+    // 목적지(또는 고른 건물)는 거리 상한 밖이어도 넣는다(시야 안이면 라벨, 밖이면 가장자리 안내)
+    if (pinned && !list.some(b => b.id === pinned.id)) {
       list.push({
-        id: destination.id,
-        name: destination.name,
-        latitude: destination.latitude,
-        longitude: destination.longitude,
-        college: destination.college,
-        distanceMeters: haversineMeters(here.latitude, here.longitude, destination.latitude, destination.longitude),
+        id: pinned.id,
+        name: pinned.name,
+        latitude: pinned.latitude,
+        longitude: pinned.longitude,
+        college: pinned.college,
+        distanceMeters: haversineMeters(here.latitude, here.longitude, pinned.latitude, pinned.longitude),
       });
     }
     return list;
-  }, [buildings, here, maxDistance, destination]);
+  }, [buildings, here, maxDistance, pinned]);
   const isLoading = buildings === undefined;
   const {data: containing} = useContainingBuilding(here.latitude, here.longitude);
   const inside = containingLabel(containing);
@@ -265,9 +292,9 @@ export function VirtualARScreen() {
         // 위: 모드 세그먼트·알약(길안내 중에는 안내 카드), 아래: 하단 시트를 피한다
         band,
         prevVisibleIds: prevVisible.current,
-        pinnedId: guideInfo.targetId,
+        pinnedId,
       }),
-    [here, nearby, azimuth, fovDeg, maxDistance, viewport, band, guideInfo.targetId],
+    [here, nearby, azimuth, fovDeg, maxDistance, viewport, band, pinnedId],
   );
   useEffect(() => {
     prevVisible.current = overlay.visibleIds;
@@ -281,7 +308,7 @@ export function VirtualARScreen() {
       // 상한 판정은 페이지가 한다(보이던 건물은 +HYST_METERS 까지 유지) — 후보는 그 여유까지 보낸다
       maxDist: maxDistance,
       items: nearby
-        .filter(b => b.distanceMeters <= maxDistance + HYST_METERS || b.id === guideInfo.targetId)
+        .filter(b => b.distanceMeters <= maxDistance + HYST_METERS || b.id === pinnedId)
         .map(b => {
           const t = Math.min(1, b.distanceMeters / Math.max(1, maxDistance));
           return {
@@ -294,12 +321,12 @@ export function VirtualARScreen() {
             bg: distanceBackground(t),
             scale: 1 - (1 - MIN_SCALE) * t,
             z: Math.round(1000 - b.distanceMeters),
-            pinned: b.id === guideInfo.targetId,
+            pinned: b.id === pinnedId,
           };
         }),
       fov: {longEdge: PANORAMA_FOV_LONG_EDGE_BASIS, adjust: fovAdjust},
     }),
-    [band, nearby, maxDistance, here, guideInfo.targetId, fovAdjust],
+    [band, nearby, maxDistance, here, pinnedId, fovAdjust],
   );
   const markers = overlay.markers;
 
@@ -390,7 +417,7 @@ export function VirtualARScreen() {
         <ArOverlay
           markers={pano === 'on' ? [] : markers}
           pinnedEdge={overlay.pinnedEdge}
-          pinnedId={guideInfo.targetId}
+          pinnedId={pinnedId}
           loading={isLoading}
           variant="card"
           onPress={openBuilding}
@@ -459,7 +486,15 @@ export function VirtualARScreen() {
       {/* 하단 시트: 내 주변 건물(카드를 누르면 그 방향으로 시점 회전) / 위치 변경.
           거리뷰·드래그 회전 영역 밖(형제)에 두어 시트를 미는 동안 배경이 따라 돌지 않게 한다. */}
       {routing ? null : (
-        <CampusSheet ref={sheet} top={exploreTop} bottom={aboveTabBar} header={sheetHeader} expanded={SHEET_LIST_HEIGHT} initialIndex={1} onIndexChange={onSheetIndex}>
+        <CampusSheet
+          ref={sheet}
+          top={exploreTop}
+          bottom={aboveTabBar}
+          header={sheetHeader}
+          expanded={SHEET_LIST_HEIGHT}
+          initialIndex={1}
+          onIndexChange={onSheetIndex}
+          hidden={selected !== null && !buildingClosing}>
           {showSites ? (
             <FlatList
               horizontal
@@ -505,6 +540,20 @@ export function VirtualARScreen() {
           )}
         </CampusSheet>
       )}
+      {selected && !routing ? (
+        <BuildingSheet
+          key={selected.id}
+          building={selected}
+          top={exploreTop}
+          bottom={aboveTabBar}
+          onClose={closeBuilding}
+          onClosing={onBuildingClosing}
+          onRoute={routeToSelected}
+          onOpenDetail={openSelectedDetail}
+          secondary="detail"
+          backLabel={`내 주변 건물 (${cards.length})`}
+        />
+      ) : null}
     </View>
   );
 }

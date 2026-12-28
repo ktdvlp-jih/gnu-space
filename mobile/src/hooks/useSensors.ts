@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {NativeModules, Platform} from 'react-native';
 
 export interface SensorData {
@@ -19,18 +19,25 @@ interface ARModuleInterface {
   setLocation?(latitude: number, longitude: number): void;
 }
 
-/** 센서 값을 묻는 주기(ms). AR 라벨이 0.1초마다 그동안의 방위를 평균하므로 그 안에 여러 값이 들어오게 한다. */
+/** 센서 값을 묻는 주기(ms, AR 현장 기본값). AR 라벨이 0.1초마다 그동안의 방위를 평균하므로 그 안에 여러 값이 들어오게 한다. */
 export const SENSOR_POLL_MS = 50;
+/**
+ * 지도 화면의 나침반(내 위치 방향 표시) 주기(ms). 값이 올 때마다 지도 화면 전체가 다시 그려지므로 AR 처럼 빠를 필요가 없다 —
+ * 50ms 로 두면 초당 20번 지도(도식 SVG)를 다시 그려 마커 탭·시트 반응이 느려진다(2026-12-29 측정).
+ */
+export const MAP_SENSOR_POLL_MS = 200;
 
 const NativeAR: ARModuleInterface | undefined = NativeModules.GSCARModule;
 
 /**
  * 디바이스 센서 / ARCore·ARKit 브리지.
  * location 을 주면 그 위치의 편각으로 자북을 진북으로 바꾼다(건물 방위는 진북 기준이다).
+ * pollMs: 값을 묻는 주기 — 값마다 부른 화면이 다시 그려지므로 화면에 필요한 만큼만 빠르게 한다.
  */
-export function useSensors(enabled = true, location?: {latitude: number; longitude: number} | null) {
+export function useSensors(enabled = true, location?: {latitude: number; longitude: number} | null, pollMs = SENSOR_POLL_MS) {
   const [data, setData] = useState<SensorData>({azimuth: 0, pitch: 0, roll: 0, valid: false});
   const [arSupported, setArSupported] = useState(false);
+  const last = useRef(data);
 
   useEffect(() => {
     if (!enabled) return;
@@ -45,18 +52,22 @@ export function useSensors(enabled = true, location?: {latitude: number; longitu
       try {
         if (NativeAR) {
           const sensor = await NativeAR.getSensorData();
-          if (mounted) setData(sensor);
+          // 값이 그대로면 상태를 건드리지 않는다(부른 화면이 의미 없이 다시 그려지지 않게)
+          if (mounted && !sameSensor(last.current, sensor)) {
+            last.current = sensor;
+            setData(sensor);
+          }
         }
       } catch {
         // 네이티브 모듈 미연결 시 fallback
       }
-    }, SENSOR_POLL_MS);
+    }, pollMs);
 
     return () => {
       mounted = false;
       clearInterval(interval);
     };
-  }, [enabled]);
+  }, [enabled, pollMs]);
 
   // 편각은 위치가 크게 바뀔 때만 다시 계산하면 된다(0.01° ≈ 1km)
   const latKey = location ? Math.round(location.latitude * 100) : null;
@@ -71,6 +82,10 @@ export function useSensors(enabled = true, location?: {latitude: number; longitu
 }
 
 /** legacy BuildView.java 방위각·거리 기반 오버레이 좌표 계산 */
+function sameSensor(a: SensorData, b: SensorData): boolean {
+  return a.azimuth === b.azimuth && a.pitch === b.pitch && a.roll === b.roll && a.valid === b.valid && a.heading === b.heading;
+}
+
 export function calcOverlayPosition(
   userAzimuth: number,
   buildingBearing: number,

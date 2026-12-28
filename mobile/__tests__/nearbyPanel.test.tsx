@@ -13,15 +13,18 @@ const buildings: BuildingSummary[] = nearby.map(n => ({
 
 function render() {
   const handlers = {onSelect: jest.fn(), onOpenFloors: jest.fn(), onRoute: jest.fn(), onHeight: jest.fn()};
+  const el = (hidden: boolean) => <NearbyPanel nearby={nearby} buildings={buildings} loading={false} top={100} bottom={110} hidden={hidden} {...handlers} />;
   let r!: ReactTestRenderer.ReactTestRenderer;
   act(() => {
-    r = ReactTestRenderer.create(<NearbyPanel nearby={nearby} buildings={buildings} loading={false} top={100} bottom={110} {...handlers} />);
+    r = ReactTestRenderer.create(el(false));
   });
   // 공통 시트는 머리 부분 높이를 잰 뒤에 시트를 띄운다 — 테스트 렌더러에는 배치가 없어 직접 알려 준다
   act(() => {
     r.root.findAll(n => typeof n.props.onLayout === 'function').forEach(n => n.props.onLayout({nativeEvent: {layout: {height: 70, width: 360, x: 0, y: 0}}}));
   });
-  return {r, handlers};
+  /** 건물 시트가 이 자리를 쓰는 동안처럼 감추거나 다시 보인다 */
+  const setHidden = (hidden: boolean) => act(() => r.update(el(hidden)));
+  return {r, handlers, setHidden};
 }
 
 const text = (r: ReactTestRenderer.ReactTestRenderer) =>
@@ -65,6 +68,24 @@ describe('NearbyPanel', () => {
     pressText(r, '층별 안내');
     expect(handlers.onRoute).toHaveBeenCalledWith(1);
     expect(handlers.onOpenFloors).toHaveBeenCalledWith(1);
+    act(() => r.unmount());
+  });
+
+  it('감춰도(건물 시트가 떠 있는 동안) 내리지 않고 그대로 둔다 — 다시 보이면 접어 둔 단계·고른 칩이 그대로다', () => {
+    const {r, setHidden} = render();
+    pressLabel(r, '주변 건물 시트 전체 펼치기');
+    pressLabel(r, '주변 건물 시트 접기'); // 사용자가 접어 둠
+    pressText(r, '도서관·행정');
+    setHidden(true);
+    const area = r.root.findAll(n => n.props.accessibilityElementsHidden === true);
+    expect(area).not.toHaveLength(0);
+    expect(area[0].props.pointerEvents).toBe('none'); // 감춘 시트는 지도 터치를 가로채지 않는다
+    expect(area[0].props.importantForAccessibility).toBe('no-hide-descendants');
+    setHidden(false);
+    expect(r.root.findAll(n => n.props.accessibilityElementsHidden === true)).toHaveLength(0);
+    expect(text(r)).toContain('펼치기'); // 처음 화면(중간 단계 '더 보기')으로 다시 올라오지 않는다
+    expect(text(r)).not.toContain('더 보기');
+    expect(text(r)).not.toContain('건물2|');
     act(() => r.unmount());
   });
 });
