@@ -31,6 +31,17 @@ target 'GNUSmartCampus' do
       # :ccache_enabled => true
     )
 
+    # 일부 pod 가 앱 최소 버전보다 낮은 배포 대상을 선언한다(예: react-native-svg 의 RNSVGFilters = 12.4).
+    # Xcode 27 부터 15.0 미만은 빌드 오류이므로, 앱 최소 버전(min_ios_version_supported)보다 낮은 pod 타깃만 올린다.
+    installer.pods_project.targets.each do |t|
+      t.build_configurations.each do |c|
+        target = c.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if target && Gem::Version.new(target) < Gem::Version.new(min_ios_version_supported)
+          c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+        end
+      end
+    end
+
     # 비밀값(네이버 지도 키 등)은 커밋하지 않는 ios/Secrets.xcconfig 에서 읽는다.
     # CocoaPods 가 만든 앱 타깃 xcconfig 에 선택적 include(#include?)를 덧붙인다(파일이 없으면 무시).
     # pod install 을 다시 실행해도 이 post_install 이 같은 줄을 다시 넣는다.

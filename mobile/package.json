@@ -10,6 +10,7 @@
     "test": "jest"
   },
   "dependencies": {
+    "@gorhom/bottom-sheet": "5.2.14",
     "@mj-studio/react-native-naver-map": "^2.11.0",
     "@react-native-community/blur": "^4.4.1",
     "@react-native-community/geolocation": "^3.4.0",
@@ -22,15 +23,18 @@
     "lucide-react-native": "^1.23.0",
     "react": "19.2.3",
     "react-native": "0.86.0",
+    "react-native-gesture-handler": "2.33.1",
     "react-native-keychain": "^11.0.0",
     "react-native-maps": "^1.29.0",
     "react-native-nitro-image": "^0.15.1",
     "react-native-nitro-modules": "^0.37.1",
+    "react-native-reanimated": "4.7.2",
     "react-native-safe-area-context": "^5.8.0",
     "react-native-screens": "^4.25.2",
     "react-native-svg": "^15.15.5",
     "react-native-vision-camera": "^5.1.0",
     "react-native-webview": "^14.0.1",
+    "react-native-worklets": "0.13.2",
     "uniwind": "^1.14.0",
     "zustand": "^5.0.14"
   },

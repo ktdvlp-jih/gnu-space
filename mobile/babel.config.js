@@ -10,5 +10,7 @@ module.exports = {
         allowUndefined: true,
       },
     ],
+    // Reanimated 4 worklet 변환 — 반드시 마지막 플러그인이어야 한다
+    'react-native-worklets/plugin',
   ],
 };

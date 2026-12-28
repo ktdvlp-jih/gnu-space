@@ -1,7 +1,10 @@
 import {smoothAzimuth} from '../src/lib/arHeading';
 import {
+  assignRows,
   computeOverlays,
+  distanceOpacity,
   edgeOpacity,
+  FAR_OPACITY,
   estimateLabelWidth,
   HYST_DEG,
   MIN_SCALE,
@@ -226,5 +229,139 @@ describe('거리 연속 색(방식 C)', () => {
     expect(distanceCurve(0.25)).toBeGreaterThan(0.25);
     expect(distanceCurve(0)).toBe(0);
     expect(distanceCurve(1)).toBe(1);
+  });
+});
+
+describe('시야각 컷 — 정면·좌우 경계·뒤쪽·0/360', () => {
+  // FOV 60°(±30°), 거리 100m 지점에서 Δθ 만큼 벗어난 건물(음수 = 왼쪽)
+  const atDelta = (id: number, deg: number) => at(id, `d${deg}`, 100, 100 * Math.tan((deg * Math.PI) / 180));
+
+  it('정면 건물은 화면 가운데, 투명도는 거리 투명도만 적용된다', () => {
+    const m = computeOverlays(base({nearby: [atDelta(500, 0)]})).markers[0];
+    expect(m.x).toBeCloseTo(200, 0);
+    expect(m.opacity).toBeCloseTo(distanceOpacity(m.t), 5);
+  });
+
+  it('왼쪽 경계: −29.5° 는 왼쪽 끝 근처에 희미하게, −30.5° 는 표시하지 않는다(clamp 없음)', () => {
+    const m = computeOverlays(base({nearby: [atDelta(501, -29.5)]})).markers[0];
+    expect(m.x).toBeLessThan(10);
+    expect(m.x).toBeGreaterThanOrEqual(0);
+    expect(m.opacity).toBeLessThan(0.2);
+    expect(ids({nearby: [atDelta(502, -30.5)]})).toEqual([]);
+  });
+
+  it('가장자리 페이드: |Δθ|/(FOV/2) 0.8~1.0 구간에서 선형으로 줄어든다', () => {
+    const o = (deg: number) => computeOverlays(base({nearby: [atDelta(503, deg)]})).markers[0];
+    const inner = o(20); // u = 0.67 → 페이드 없음
+    const mid = o(27); // u = 0.9 → 약 0.5
+    expect(inner.opacity).toBeCloseTo(distanceOpacity(inner.t), 5);
+    expect(mid.opacity / distanceOpacity(mid.t)).toBeCloseTo(0.5, 1);
+  });
+
+  it('180° 뒤쪽 건물은 FOV 를 최대로 넓혀도 나오지 않고, 뒤로 돌면 가운데에 온다', () => {
+    const back = at(504, '뒤', -100, 0);
+    expect(ids({nearby: [back], fovDeg: 160})).toEqual([]);
+    const m = computeOverlays(base({nearby: [back], azimuth: 180})).markers[0];
+    expect(m.x).toBeCloseTo(200, 0);
+  });
+
+  it('0/360 경계: 방위 2° 에서 방위 358° 건물은 왼쪽(−4°)에 보인다', () => {
+    const b = at(505, '경계', 100, -100 * Math.tan((2 * Math.PI) / 180));
+    const m = computeOverlays(base({nearby: [b], azimuth: 2})).markers[0];
+    expect(m).toBeDefined();
+    expect(m.x).toBeLessThan(200);
+    expect(m.angle).toBeCloseTo(-4, 1);
+  });
+
+  it('왼쪽 경계 히스테리시스: 보이던 건물은 −32° 에서 유지, −35° 에서 제거', () => {
+    const prev = new Set([506]);
+    expect(ids({nearby: [atDelta(506, -32)], prevVisibleIds: prev})).toEqual([506]);
+    expect(ids({nearby: [atDelta(506, -(30 + HYST_DEG + 1))], prevVisibleIds: prev})).toEqual([]);
+  });
+
+  it('히스테리시스로 시야 밖에 남은(투명한) 건물은 시야 안 건물의 개수 자리를 빼앗지 않는다', () => {
+    const lingering = atDelta(507, 32); // 약 118m, 시야 밖이지만 직전에 보였음
+    const inView = at(508, '시야안', 200, 0); // 더 멀지만 시야 안
+    const r = computeOverlays(base({nearby: [lingering, inView], maxCount: 1, prevVisibleIds: new Set([507])}));
+    expect(r.markers.map(m => m.id)).toEqual([508]);
+  });
+});
+
+describe('목적지 거리 상한 예외', () => {
+  it('거리 상한(250m) 밖 목적지도 시야 안이면 라벨로 보인다', () => {
+    const target = at(600, '먼 목적지', 400, 0);
+    expect(ids({nearby: [target]})).toEqual([]);
+    const r = computeOverlays(base({nearby: [target], pinnedId: 600}));
+    expect(r.markers.map(m => m.id)).toEqual([600]);
+    expect(r.markers[0].t).toBe(1);
+    expect(r.markers[0].zIndex).toBe(2000);
+    expect(r.pinnedEdge).toBeNull();
+  });
+  it('거리 상한 밖 목적지가 시야 밖이면 가장자리 안내만', () => {
+    const r = computeOverlays(base({nearby: [at(601, '먼 목적지', 0, -400)], pinnedId: 601}));
+    expect(r.markers).toHaveLength(0);
+    expect(r.pinnedEdge?.side).toBe('left');
+  });
+});
+
+describe('visibleIds', () => {
+  it('구간이 좁아 배치되지 못한 건물은 다음 프레임 히스테리시스 대상에 넣지 않는다', () => {
+    const list = [20, 22, 24, 26].map((d, i) => at(700 + i, `건물${i}`, d, 0));
+    const r = computeOverlays(base({nearby: list, band: {top: 540, bottom: 600}}));
+    expect([...r.visibleIds].sort()).toEqual(r.markers.map(m => m.id).sort());
+    expect(r.visibleIds.size).toBeLessThan(4);
+  });
+});
+
+describe('distanceOpacity', () => {
+  it('가까움 1 → 상한 FAR_OPACITY, 범위 밖 t 는 고정', () => {
+    expect(distanceOpacity(0)).toBe(1);
+    expect(distanceOpacity(1)).toBeCloseTo(FAR_OPACITY);
+    expect(distanceOpacity(-1)).toBe(1);
+    expect(distanceOpacity(2)).toBeCloseTo(FAR_OPACITY);
+    expect(distanceOpacity(0.5)).toBeGreaterThan(distanceOpacity(0.6));
+  });
+});
+
+describe('assignRows', () => {
+  const band = {top: 100, bottom: 600};
+  it('가까울수록(t 작을수록) 아래, 멀수록 위', () => {
+    const [near, far] = assignRows(
+      [
+        {x: 100, sw: 80, sh: 40, t: 0},
+        {x: 300, sw: 80, sh: 40, t: 1},
+      ],
+      band,
+    );
+    expect(near).toBe(560);
+    expect(far).toBe(100);
+  });
+  it('겹치면 뒤의 라벨을 한 칸(높이+간격) 위로 올린다 — 입력 순서가 우선순위', () => {
+    const [a, b] = assignRows(
+      [
+        {x: 200, sw: 100, sh: 40, t: 0},
+        {x: 210, sw: 100, sh: 40, t: 0},
+      ],
+      band,
+    );
+    expect(a).toBe(560);
+    expect(b).toBe(560 - 40 - 6);
+  });
+  it('겹치지 않으면(가로로 떨어지면) 같은 높이에 둔다', () => {
+    const [a, b] = assignRows(
+      [
+        {x: 50, sw: 80, sh: 40, t: 0},
+        {x: 300, sw: 80, sh: 40, t: 0},
+      ],
+      band,
+    );
+    expect(a).toBe(b);
+  });
+  it('구간 위로 넘치면 null(버림)', () => {
+    const tight = {top: 500, bottom: 600};
+    const rows = assignRows([0, 1, 2].map(() => ({x: 200, sw: 100, sh: 40, t: 0})), tight);
+    expect(rows[0]).toBe(560);
+    expect(rows[1]).toBe(514);
+    expect(rows[2]).toBeNull();
   });
 });

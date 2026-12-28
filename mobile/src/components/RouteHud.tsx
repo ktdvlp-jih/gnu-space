@@ -5,7 +5,7 @@ import {routeErrorMessage} from '../api/routes';
 import {makeProjector, polylinesToPath} from '../lib/campusSchematic';
 import {formatDistance} from '../lib/nearbyList';
 import {formatWalkTime} from '../lib/route';
-import {INSTRUCTION_TEXT, type GuideState, type Pt} from '../lib/routeGuide';
+import {INSTRUCTION_TEXT, NEAR_TURN_METERS, TURN_TEXT, type GuideState, type Pt} from '../lib/routeGuide';
 import {colors, radius} from '../theme/tokens';
 import type {WalkingRoute} from '../types/route';
 import {AppText} from '../ui/AppText';
@@ -28,12 +28,35 @@ interface Props {
 const WALK_SPEED_MPS = 1.2;
 
 /**
- * AR 길안내 HUD(시안 "AR 길안내"): 위 안내 카드(방향·남은 거리), 바닥 방향 화살표, 아래 경로 미리보기·안내 종료.
+ * 안내 카드 큰 글씨: 도착 / 경로로 이동 / 꺾이는 지점 가까이면 "왼쪽으로"·"오른쪽으로" / 그 외에는 휴대폰을 길 방향으로
+ * 돌리라는 안내(직진·왼쪽으로…). 작은 글씨: 다음 꺾이는 지점까지 거리, 남은 거리·시간.
+ */
+export function guideText(state: GuideState, destinationName: string): {title: string; detail: string} {
+  if (state.instruction === 'arrived') {
+    return {title: `${destinationName} 도착`, detail: '안내를 종료해도 됩니다'};
+  }
+  const total = `${destinationName}까지 ${formatDistance(state.remainingMeters)} · ${formatWalkTime(state.remainingMeters / WALK_SPEED_MPS)}`;
+  if (state.rejoining) {
+    return {title: '경로로 이동', detail: `길에서 ${formatDistance(state.offRouteMeters)} 떨어져 있어요 · ${total}`};
+  }
+  const t = state.nextTurn;
+  if (t && t.distanceMeters <= NEAR_TURN_METERS) {
+    return {title: TURN_TEXT[t.direction], detail: total};
+  }
+  const next = t ? `${formatDistance(t.distanceMeters)} 앞에서 ${TURN_TEXT[t.direction]}` : '목적지까지 길을 따라 직진';
+  return {title: INSTRUCTION_TEXT[state.instruction], detail: `${next} · ${total}`};
+}
+
+/**
+ * AR 길안내 HUD(시안 "AR 길안내"): 위 안내 카드(방향·다음 꺾이는 지점·남은 거리), 아래 경로 미리보기·안내 종료.
+ * 바닥에는 화면이 RoutePathLine 으로 실제 길을 그린다(예전의 바닥 꺾쇠 화살표는 모퉁이를 가로질러 없앴다).
+ * 카드의 화살표는 길 위에서 정한 방향(GuideState.relativeAngle)을 가리킨다 — 모양은 디자인 시안으로 바꿀 예정.
  * 카메라·거리뷰 위의 오버레이일 뿐 카메라 세션을 소유하지 않는다(CAMERA-AR-LIFECYCLE).
  */
 export function RouteHud({destinationName, route, state, here, error, top, bottom, onRetry, onEnd}: Props) {
   const arrived = state?.instruction === 'arrived';
   const angle = state?.relativeAngle ?? 0;
+  const text = state ? guideText(state, destinationName) : null;
   return (
     <>
       <Glass radius={radius.sheet} style={{position: 'absolute', top, left: 12, right: 12, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16}}>
@@ -47,15 +70,13 @@ export function RouteHud({destinationName, route, state, here, error, top, botto
           )}
         </View>
         <View style={{flex: 1, gap: 2}}>
-          {state ? (
+          {text ? (
             <>
               <AppText weight="extrabold" size={30} lh={38}>
-                {arrived ? `${destinationName} 도착` : INSTRUCTION_TEXT[state.instruction]}
+                {text.title}
               </AppText>
               <AppText weight="semibold" size={15} color={colors.textMuted}>
-                {arrived
-                  ? '안내를 종료해도 됩니다'
-                  : `${destinationName}까지 ${formatDistance(state.remainingMeters)} · ${formatWalkTime(state.remainingMeters / WALK_SPEED_MPS)}`}
+                {text.detail}
               </AppText>
             </>
           ) : error ? (
@@ -73,65 +94,12 @@ export function RouteHud({destinationName, route, state, here, error, top, botto
         </View>
       </Glass>
 
-      {state && !arrived ? <GroundArrows angle={angle} bottom={bottom + 96} /> : null}
-
       <Glass radius={radius.sheet} style={{position: 'absolute', left: 12, right: 12, bottom, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12}}>
         <RoutePreview route={route} here={here} />
         <PillButton label="안내 종료" variant="dark" height={56} size={17} onPress={onEnd} style={{flex: 1}} />
       </Glass>
     </>
   );
-}
-
-/**
- * 바닥에 놓인 듯한 반투명 방향 화살표 3개. 바닥 평면 위의 꺾쇠를 진행 방향으로 돌린 뒤 원근 투영해 2D SVG 로 그린다
- * (3D transform 을 쓰면 iOS 에서 위 안내 카드가 가려졌다).
- */
-function GroundArrows({angle, bottom}: {angle: number; bottom: number}) {
-  const W = 380;
-  const H = 220;
-  const paths = useMemo(() => groundChevrons(Math.max(-75, Math.min(75, angle)), W, H), [angle]);
-  return (
-    <View pointerEvents="none" style={{position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center'}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={W} height={H}>
-        {paths.map((d, i) => (
-          <Path key={i} d={d} fill={colors.accent} fillOpacity={0.62 - i * 0.14} stroke="#fff" strokeOpacity={0.8} strokeWidth={2.5} strokeLinejoin="round" />
-        ))}
-      </Svg>
-    </View>
-  );
-}
-
-/**
- * 바닥(카메라 높이 1.6m) 위 꺾쇠 3개(앞 2·3.6·5.2m)를 angle 만큼 돌려 투영한 SVG path. 가까운 것부터.
- * 화면 좌표: 가로 중앙이 정면, 아래쪽이 가까운 곳.
- */
-export function groundChevrons(angleDeg: number, W: number, H: number): string[] {
-  // 초점 거리·수평선은 가장 가까운 꺾쇠가 그림 아래 끝, 가장 먼 꺾쇠가 위쪽에 들어오도록 정했다(H 220 기준)
-  const f = (285 * H) / 220;
-  const cam = 1.6;
-  const horizon = -0.23 * H; // 수평선은 그림 위쪽 바깥
-  const a = (angleDeg * Math.PI) / 180;
-  // 꺾쇠 모양(바닥 좌표, x 오른쪽·z 앞, m): 끝이 앞쪽을 향한다
-  const shape = [
-    [-0.55, 0],
-    [0, 0.45],
-    [0.55, 0],
-    [0.55, -0.25],
-    [0, 0.2],
-    [-0.55, -0.25],
-  ];
-  return [2, 3.6, 5.2].map(dist => {
-    const pts = shape.map(([x, z]) => {
-      const zz = z + dist;
-      // 진행 방향으로 회전(카메라 기준)
-      const rx = x * Math.cos(a) + zz * Math.sin(a);
-      const rz = -x * Math.sin(a) + zz * Math.cos(a);
-      const depth = Math.max(0.5, rz);
-      return [W / 2 + (f * rx) / depth, horizon + (f * cam) / depth];
-    });
-    return `M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
-  });
 }
 
 /** 경로 미리보기(작은 그림). 네이티브 지도를 하나 더 띄우지 않으려고 경로 선만 그린다. */

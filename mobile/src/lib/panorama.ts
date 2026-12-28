@@ -8,6 +8,9 @@
  *   - `pov.pan` 이 북쪽 0° 기준 시계방향
  *  틀려도 앱은 "거리뷰 사용 불가 → 시뮬레이션 배경"으로 안전하게 폴백한다.
  */
+import {FOV_ADJUST_MAX, FOV_MAX, FOV_MIN, PANORAMA_DEFAULT_FOV, PANORAMA_FOV_LONG_EDGE_BASIS} from '../config/ar';
+import {FADE_START, FAR_OPACITY, HYST_DEG, HYST_METERS, KEEP_BONUS_METERS} from './arOverlay';
+
 export const NAVER_SCRIPT_KEY_PARAM = 'ncpKeyId';
 /** pov.pan → 방위각 보정값(도). 실측 후 필요하면 조정한다. */
 export const PAN_TO_AZIMUTH_OFFSET = 0;
@@ -24,6 +27,8 @@ export type PanoramaMessage =
   | {type: 'pov'; pan: number; tilt: number; fov: number}
   | {type: 'position'; lat: number; lon: number}
   | {type: 'step'}
+  /** 거리뷰 안 라벨을 눌렀다(건물 id) */
+  | {type: 'label'; id: number}
   | {type: 'authFailed'}
   | {type: 'error'; detail?: string};
 
@@ -52,6 +57,8 @@ export function parsePanoramaMessage(raw: string): PanoramaMessage | null {
       return typeof o.pan === 'number' && typeof o.tilt === 'number' && typeof o.fov === 'number'
         ? {type: 'pov', pan: o.pan, tilt: o.tilt, fov: o.fov}
         : null;
+    case 'label':
+      return typeof o.id === 'number' && Number.isInteger(o.id) && o.id > 0 ? {type: 'label', id: o.id} : null;
     case 'position':
       return typeof o.lat === 'number' && typeof o.lon === 'number' && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180
         ? {type: 'position', lat: o.lat, lon: o.lon}
@@ -111,7 +118,17 @@ export interface PanoLabelSet {
   /** 라벨이 놓일 세로 구간(px) */
   band: {top: number; bottom: number};
   maxCount: number;
+  /**
+   * 거리 상한(m). 후보(items)는 상한 + HYST_METERS 까지 보내고, 상한 판정은 페이지가 한다 —
+   * 이미 보이던 건물은 +HYST_METERS 까지 유지(히스테리시스). 목적지는 상한을 적용하지 않는다. 없으면 상한 없음.
+   */
+  maxDist?: number;
   items: PanoLabel[];
+  /**
+   * 시야각 환산 옵션. longEdge: pov.fov 를 화면 긴 변 기준으로 보고 가로 시야각으로 환산(lib/fov.ts),
+   * adjust: 사용자가 고른 수동 보정(도). 없으면 페이지 기본값(config 의 기준 변, 보정 0)을 쓴다.
+   */
+  fov?: {longEdge: boolean; adjust: number};
 }
 
 /** 라벨 후보를 거리뷰 페이지로 보내는 스크립트. 문자열로 두 번 감싸 페이지에서 JSON.parse 한다(코드로 실행되지 않는다). */
@@ -132,7 +149,7 @@ export function buildPanoramaHtml(
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <style>html,body,#pano{margin:0;padding:0;width:100%;height:100%;background:#000}
 #labels{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:hidden;z-index:10}
-.lb{position:absolute;left:0;top:0;height:44px;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity}
+.lb{position:absolute;left:0;top:0;height:44px;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity;transition:opacity .25s linear}
 .lb .p{height:36px;padding:0 14px;border-radius:999px;display:flex;align-items:center;gap:6px;white-space:nowrap;color:#fff;box-shadow:0 4px 12px rgba(11,40,90,.25);font:800 15px -apple-system,'Apple SD Gothic Neo',Roboto,sans-serif}
 .lb .p.pin{border:2px solid #fff}
 .lb .d{font-weight:700;font-size:13px}
@@ -145,9 +162,19 @@ window.navermap_authFailure = function(){ post({type:'authFailed'}); };
 window.onerror = function(msg, src, line){ post({type:'error', detail:'js: ' + String(msg) + ' @' + String(src).slice(-40) + ':' + line}); };
 // 건물 라벨. 앱은 반경 안 후보 전체(방위·거리·색)만 보내고, 어떤 건물이 보일지·위치·높이·겹침은
 // 시점이 바뀌는 바로 그 순간 여기서 정한다 — 드래그하는 동안 새로 시야에 들어오는 건물도 같은 프레임에 나타난다.
-var cands = [], band = {top: 120, bottom: 600}, maxCount = 8, labelEls = {}, pano = null;
+var cands = [], band = {top: 120, bottom: 600}, maxCount = 8, maxDist = 1e9, labelEls = {}, pano = null, prevShown = {};
 var LABEL_H = 44, GAP = 6;
+var fovOpt = {longEdge: ${PANORAMA_FOV_LONG_EDGE_BASIS}, adjust: 0};
 function wrap180(d){ return ((d % 360) + 540) % 360 - 180; }
+// pov.fov → 화면 가로 반각(도). lib/fov.ts 의 panoramaHorizontalFov + applyFovAdjust 와 같은 계산이다(테스트로 대조).
+// 렌더러가 초점거리를 긴 변 기준으로 잡으므로(스크립트 분석, 실기기 미검증) 세로 화면에서는 fov 보다 좁다.
+function hHalf(fov){
+  var f = (typeof fov === 'number' && isFinite(fov) && fov > 0 && fov < 179) ? fov : ${PANORAMA_DEFAULT_FOV};
+  var w = window.innerWidth, h = window.innerHeight;
+  if (fovOpt.longEdge && w > 0 && h > 0) { f = 2 * Math.atan(Math.tan(f * Math.PI / 360) * w / Math.max(w, h)) * 180 / Math.PI; }
+  var adj = Math.max(-${FOV_ADJUST_MAX}, Math.min(${FOV_ADJUST_MAX}, fovOpt.adjust));
+  return Math.max(${FOV_MIN}, Math.min(${FOV_MAX}, f + adj)) / 2;
+}
 // 드래그 중에는 getPov()·pov_changed 가 갱신되지 않는다(브라우저 측정: 0.8초 드래그 동안 값 고정).
 // 대신 거리뷰를 그리는 정육면체 면(cube_face_0_*)의 CSS matrix3d 가 매 프레임 바뀐다. 그 회전각 θ 는
 // 멈춰 있을 때 pan + (사진마다 다른 상수) 와 정확히 같아서(측정), 멈출 때마다 상수를 보정하고 매 프레임 θ 로 방위를 구한다.
@@ -173,27 +200,49 @@ function liveAzimuth(){
   if (t !== null && faceOffset !== null) { return wrap180(t - faceOffset) + ${PAN_TO_AZIMUTH_OFFSET}; }
   return pano.getPov().pan + ${PAN_TO_AZIMUTH_OFFSET};
 }
+// 앱 computeOverlays(lib/arOverlay.ts)와 같은 규칙으로 보일 후보를 고른다(테스트로 대조).
+// 이미 보이던 건물(prev)은 시야 +HYST_DEG°·거리 +HYST_METERS m 까지 유지하고 순위에서 KEEP_BONUS_METERS m 가깝게 본다.
+// 실제 시야 안 건물이 먼저(시야 밖에 히스테리시스로만 남은 건물이 자리를 뺏지 않게), 목적지는 거리 상한·개수 상한에 밀리지 않는다.
+function selectLabels(cs, az, half, maxD, maxN, prev){
+  var vis = [];
+  for (var i = 0; i < cs.length; i++) {
+    var c = cs[i], rel = wrap180(c.bearing - az), a = Math.abs(rel), was = !!prev[c.id];
+    if (a > half + (was ? ${HYST_DEG} : 0)) { continue; }
+    if (!c.pinned && c.distM > maxD + (was ? ${HYST_METERS} : 0)) { continue; }
+    vis.push({c: c, rel: rel, u: a / half, inView: a <= half ? 0 : 1, rank: c.distM - (was ? ${KEEP_BONUS_METERS} : 0)});
+  }
+  var order = function(a, b){ return a.inView - b.inView || a.rank - b.rank; };
+  vis.sort(order);
+  var chosen = vis.slice(0, maxN), pin = null;
+  for (var j = 0; j < vis.length; j++) { if (vis[j].c.pinned && vis[j].inView === 0) { pin = vis[j]; break; } }
+  if (pin && chosen.indexOf(pin) < 0) { chosen = chosen.slice(0, Math.max(0, maxN - 1)).concat([pin]); }
+  // 배치 순서: 목적지 → 시야 안 가까운 순 → 시야 밖 잔류
+  chosen.sort(function(a, b){ return (b.c.pinned ? 1 : 0) - (a.c.pinned ? 1 : 0) || order(a, b); });
+  return chosen;
+}
+// 투명도: 시야 가장자리 페이드(u ${FADE_START}~1 에서 1→0) × 거리 투명도(가까움 1 → 상한 ${FAR_OPACITY})
+function labelOpacity(u, t){
+  var edge = u <= ${FADE_START} ? 1 : Math.max(0, 1 - (u - ${FADE_START}) / (1 - ${FADE_START}));
+  return edge * (1 - (1 - ${FAR_OPACITY}) * Math.max(0, Math.min(1, t)));
+}
+function projX(rel, w, tanHalf){
+  var d = Math.max(-85, Math.min(85, rel));
+  return w / 2 + (w / 2) * Math.tan(d * Math.PI / 180) / tanHalf;
+}
 function placeLabels(az){
   if (!pano) { return; }
   var pov = pano.getPov();
   if (typeof az !== 'number') { az = liveAzimuth(); }
-  var half = Math.max(10, Math.min(80, (pov.fov || 100) / 2));
+  var half = hHalf(pov.fov);
   var w = window.innerWidth, tanHalf = Math.tan(half * Math.PI / 180);
-  // 1) 시야 안 후보, 가까운 순(목적지는 개수 상한에 밀리지 않는다)
-  var vis = [];
-  for (var i = 0; i < cands.length; i++) {
-    var c = cands[i], rel = wrap180(c.bearing - az), u = Math.abs(rel) / half;
-    if (u <= 1) { vis.push({c: c, rel: rel, u: u}); }
-  }
-  vis.sort(function(a, b){ return a.c.distM - b.c.distM; });
-  var chosen = vis.slice(0, maxCount);
-  for (var j = maxCount; j < vis.length; j++) { if (vis[j].c.pinned) { chosen.push(vis[j]); } }
-  // 2) 가까운 것부터 자리 잡기: 가까울수록 아래, 겹치면 위로, 구간을 넘으면 버린다
-  var bandH = Math.max(0, band.bottom - band.top), placed = [], shown = {};
+  // 1) 보일 후보(히스테리시스·목적지 포함)
+  var chosen = selectLabels(cands, az, half, maxDist, maxCount, prevShown);
+  // 2) 자리 잡기: 가까울수록 아래, 겹치면 위로, 구간을 넘으면 버린다. 위치는 매 프레임 즉시(사진과 함께 움직인다)
+  var bandH = Math.max(0, band.bottom - band.top), placed = [], shown = {}, now = Date.now();
   for (var k = 0; k < chosen.length; k++) {
     var v = chosen[k], el = labelEls[v.c.id];
     if (!el) { continue; }
-    var x = w / 2 + (w / 2) * Math.tan(v.rel * Math.PI / 180) / tanHalf;
+    var x = projX(v.rel, w, tanHalf);
     var sw = (v.c.w || 100) * v.c.scale, sh = LABEL_H * v.c.scale;
     var top = Math.min(Math.max(band.top, band.bottom - sh - (bandH - sh) * v.c.t), band.bottom - sh);
     var r = {l: x - sw / 2, r: x + sw / 2, t: top, b: top + sh}, guard = 0;
@@ -202,18 +251,31 @@ function placeLabels(az){
     }
     if (r.t < band.top || guard >= 20) { continue; }
     placed.push(r); shown[v.c.id] = true;
-    var y = r.t - (LABEL_H - sh) / 2;
-    el.style.opacity = String(v.u <= 0.8 ? 1 : Math.max(0, 1 - (v.u - 0.8) / 0.2));
-    el.style.transform = 'translate(' + (x - (v.c.w || 100) / 2).toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + v.c.scale + ')';
+    el._y = r.t - (LABEL_H - sh) / 2; el._hideAt = null;
+    // 투명도는 CSS transition(.25s)으로 나타나고 사라진다 — 위치는 즉시라 드래그가 늦어지지 않는다
+    el.style.opacity = String(labelOpacity(v.u, v.c.t));
+    el.style.transform = 'translate(' + (x - (v.c.w || 100) / 2).toFixed(1) + 'px,' + el._y.toFixed(1) + 'px) scale(' + v.c.scale + ')';
   }
-  for (var id in labelEls) { if (!shown[id]) { labelEls[id].style.opacity = '0'; } }
+  // 3) 빠진 라벨: 흐려지는 동안(.25s)에도 건물 방향을 따라 가로로 움직인다 — 제자리에 멈춘 채 흐려지면 사진과 따로 논다
+  for (var ci = 0; ci < cands.length; ci++) {
+    var cc = cands[ci], e = labelEls[cc.id];
+    if (!e || shown[cc.id]) { continue; }
+    if (e.style.opacity !== '0') { e.style.opacity = '0'; e._hideAt = now; }
+    if (e._y != null && e._hideAt != null && now - e._hideAt < 400) {
+      var ex = projX(wrap180(cc.bearing - az), w, tanHalf);
+      e.style.transform = 'translate(' + (ex - (cc.w || 100) / 2).toFixed(1) + 'px,' + e._y.toFixed(1) + 'px) scale(' + cc.scale + ')';
+    }
+  }
+  prevShown = shown;
 }
 function num(v, d){ return typeof v === 'number' && isFinite(v) ? v : d; }
 window.__setLabels = function(json){
   var data; try { data = JSON.parse(json); } catch (e) { return; }
   if (!data || !Array.isArray(data.items)) { return; }
   if (data.band) { band = {top: num(data.band.top, 120), bottom: num(data.band.bottom, 600)}; }
+  if (data.fov) { fovOpt = {longEdge: data.fov.longEdge !== false, adjust: num(data.fov.adjust, 0)}; }
   maxCount = Math.max(1, Math.min(20, num(data.maxCount, 8)));
+  maxDist = Math.max(0, num(data.maxDist, 1e9));
   var root = document.getElementById('labels'), keep = {};
   cands = [];
   for (var i = 0; i < data.items.length && i < 60; i++) {
@@ -240,12 +302,24 @@ window.__setLabels = function(json){
   for (var k in labelEls) { if (!keep[k]) { root.removeChild(labelEls[k]); delete labelEls[k]; } }
   placeLabels();
 };
-// 화면을 탭하면 그 방향으로 약 STEP_M 앞의 가장 가까운 거리뷰 지점으로 이동한다(드래그·두 손가락은 무시).
+// 탭한 자리의 라벨(건물 id). 라벨은 터치를 받지 않아(pointer-events:none) 어디서 시작해도 드래그가 되므로,
+// 탭이 끝난 좌표로 직접 찾는다. 흐린(투명도 0.3 미만) 라벨은 제외하고, 겹치면 위(z 큰) 라벨. 움직이는 라벨이라 10px 여유.
+function labelAt(x, y){
+  var best = null, bestZ = -1;
+  for (var id in labelEls) {
+    var el = labelEls[id];
+    if (!(parseFloat(el.style.opacity) >= 0.3)) { continue; }
+    var r = el.firstChild.getBoundingClientRect(), z = parseInt(el.style.zIndex || '0', 10);
+    if (x >= r.left - 10 && x <= r.right + 10 && y >= r.top - 10 && y <= r.bottom + 10 && z > bestZ) { best = id; bestZ = z; }
+  }
+  return best;
+}
+// 화면을 탭하면 그 방향으로 약 STEP_M 앞의 가장 가까운 거리뷰 지점으로 이동한다(드래그·두 손가락은 무시). 라벨을 탭하면 이동 대신 건물 상세.
 var STEP_M = 18, touch = null;
 function stepToward(clientX){
   if (!pano) { return; }
   var pov = pano.getPov(), ll = pano.getPosition(); if (!ll) { return; }
-  var half = Math.max(10, Math.min(80, (pov.fov || 100) / 2)), w = window.innerWidth;
+  var half = hHalf(pov.fov), w = window.innerWidth;
   var rel = Math.atan(((clientX - w / 2) / (w / 2)) * Math.tan(half * Math.PI / 180)) * 180 / Math.PI;
   var b = (pov.pan + ${PAN_TO_AZIMUTH_OFFSET} + rel) * Math.PI / 180, la = ll.lat(), lo = ll.lng();
   pano.setPosition(new naver.maps.LatLng(la + STEP_M * Math.cos(b) / 110574, lo + STEP_M * Math.sin(b) / (111320 * Math.cos(la * Math.PI / 180))));
@@ -258,14 +332,17 @@ window.addEventListener('touchstart', function(e){
 window.addEventListener('touchcancel', function(){ dragging = false; touch = null; }, {passive: true, capture: true});
 window.addEventListener('touchend', function(e){
   var t = e.changedTouches[0];
-  if (touch && Math.abs(t.clientX - touch.x) < 10 && Math.abs(t.clientY - touch.y) < 10 && Date.now() - touch.at < 350) { stepToward(t.clientX); }
+  if (touch && Math.abs(t.clientX - touch.x) < 10 && Math.abs(t.clientY - touch.y) < 10 && Date.now() - touch.at < 350) {
+    var hit = labelAt(t.clientX, t.clientY);
+    if (hit !== null) { post({type: 'label', id: Number(hit)}); } else { stepToward(t.clientX); }
+  }
   touch = null;
   if (e.touches.length === 0) { dragging = false; setTimeout(calibrate, 600); }
 }, {passive: true, capture: true});
 function create(){
   pano = new naver.maps.Panorama('pano', {
     position: new naver.maps.LatLng(${lat}, ${lon}),
-    pov: {pan: 0, tilt: 0, fov: 100}
+    pov: {pan: 0, tilt: 0, fov: ${PANORAMA_DEFAULT_FOV}}
   });
   window.__setPos = function(la, lo){ pano.setPosition(new naver.maps.LatLng(la, lo)); };
   window.__setPan = function(pan){ var p = pano.getPov(); pano.setPov({pan: pan, tilt: p.tilt, fov: p.fov}); };

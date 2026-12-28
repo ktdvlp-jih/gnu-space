@@ -8,12 +8,14 @@ interface Props {
   selected?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
+  /** 바텀시트 안에서는 @gorhom/bottom-sheet 의 TouchableOpacity 를 넘긴다 */
+  touchable?: typeof TouchableOpacity;
 }
 
 /** 필터·층 선택 칩. 선택되면 검정 배경. 터치 높이 44px. */
-export function Chip({label, selected = false, onPress, style}: Props) {
+export function Chip({label, selected = false, onPress, style, touchable: Touchable = TouchableOpacity}: Props) {
   return (
-    <TouchableOpacity
+    <Touchable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{selected}}
@@ -32,6 +34,6 @@ export function Chip({label, selected = false, onPress, style}: Props) {
       <AppText weight={selected ? 'bold' : 'semibold'} size={14} color={selected ? '#fff' : colors.text}>
         {label}
       </AppText>
-    </TouchableOpacity>
+    </Touchable>
   );
 }

@@ -1,5 +1,5 @@
 import {AR_INITIAL, arReducer, ArState} from '../src/lib/arSession';
-import {createHeadingCalibrator, wrap360} from '../src/lib/arHeading';
+import {CALIBRATION_SAMPLES, createHeadingCalibrator, wrap360} from '../src/lib/arHeading';
 
 describe('arReducer (순차 세션 전환)', () => {
   const resolved = (supported: boolean, enabled = true): ArState =>
@@ -53,13 +53,42 @@ describe('heading', () => {
     expect(wrap360(370)).toBe(10);
   });
 
-  it('첫 샘플에서 오프셋을 잡고 이후 상대 변화를 따라간다', () => {
-    const c = createHeadingCalibrator();
+  it('샘플 수를 1 로 두면 첫 샘플에서 오프셋을 잡고 이후 상대 변화를 따라간다', () => {
+    const c = createHeadingCalibrator(1);
     expect(c.toAbsolute(10, null)).toBeNull(); // 나침반이 아직 없으면 보정 불가
     expect(c.toAbsolute(10, 100)).toBe(100); // 기준: 상대 10° = 절대 100°
     expect(c.toAbsolute(40, 999)).toBe(130); // 이후 나침반 값은 무시
     expect(c.toAbsolute(-20, 0)).toBe(70);
     c.reset();
     expect(c.toAbsolute(0, 5)).toBe(5);
+  });
+
+  it('기본값: 나침반 여러 샘플의 원형 평균으로 기준을 잡는다(한 번 튄 값에 휘둘리지 않는다)', () => {
+    const c = createHeadingCalibrator(CALIBRATION_SAMPLES);
+    // 상대 yaw 0 에서 나침반이 100° 근처로 떨린다(한 번은 크게 튐)
+    const compass = [98, 102, 99, 101, 100, 130, 100, 99, 101, 70];
+    compass.slice(0, -1).forEach(v => expect(c.toAbsolute(0, v)).toBeNull()); // 모으는 중에는 null
+    expect(c.isCalibrated()).toBe(false);
+    const abs = c.toAbsolute(0, compass[compass.length - 1])!;
+    expect(c.isCalibrated()).toBe(true);
+    expect(Math.abs(abs - 100)).toBeLessThan(1);
+    expect(c.toAbsolute(30, 999)).toBeCloseTo(wrap360(abs + 30), 6); // 고정 후 나침반은 무시
+  });
+
+  it('0/360 경계를 넘는 나침반 값도 평균이 북쪽 근처다', () => {
+    const c = createHeadingCalibrator(4);
+    [358, 2, 359, 1].forEach(v => c.toAbsolute(0, v));
+    const abs = c.toAbsolute(0, 0)!;
+    expect(Math.min(abs, 360 - abs)).toBeLessThan(1);
+  });
+
+  it('나침반이 아직 값을 못 받았으면(null) 모으지 않는다 — 센서 초기값 0 으로 기준이 잡히지 않는다', () => {
+    const c = createHeadingCalibrator(2);
+    for (let i = 0; i < 5; i++) {
+      expect(c.toAbsolute(10, null)).toBeNull();
+    }
+    expect(c.isCalibrated()).toBe(false);
+    c.toAbsolute(10, 100);
+    expect(c.toAbsolute(10, 100)).toBe(100);
   });
 });

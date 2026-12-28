@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘 전경: "경상"의 두 ㅇ을 길로 이은 모양. 적응형 아이콘 안전 영역(지름 66dp) 안에 그린다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.06469"
+        android:scaleY="0.06469"
+        android:translateX="19.457"
+        android:translateY="19.069">
+        <!-- 경 -->
+        <path
+            android:pathData="M156 292H306C306 410 258 488 158 532M474 246V568M394 356H474M394 460H474"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="62"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- 상 -->
+        <path
+            android:pathData="M662 272C662 398 626 482 558 532M657 402C680 464 712 504 756 532M848 246V568M848 408H912"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="62"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- 길 -->
+        <path
+            android:pathData="M436 746H624"
+            android:strokeColor="#5FE3D0"
+            android:strokeWidth="62"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- 출발 -->
+        <path
+            android:pathData="M240 746a98 98 0 1 0 196 0a98 98 0 1 0 -196 0Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="62"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- 도착 -->
+        <path
+            android:pathData="M624 746a98 98 0 1 0 196 0a98 98 0 1 0 -196 0Z"
+            android:strokeColor="#5FE3D0"
+            android:strokeWidth="62"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- 도착점 -->
+        <path
+            android:pathData="M686 746a36 36 0 1 0 72 0a36 36 0 1 0 -72 0Z"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

@@ -26,6 +26,8 @@ interface Props {
   nonce?: number;
   /** 거리뷰에서 이동해 파노라마 위치가 바뀔 때(화살표 이동) — 거리 계산의 기준 위치 */
   onPosition?: (lat: number, lon: number) => void;
+  /** 거리뷰 안 라벨을 눌렀을 때(건물 id) */
+  onLabelPress?: (buildingId: number) => void;
   /** 거리뷰 시야각(fov, 도) — 핀치 줌으로도 바뀐다 */
   onFov?: (fov: number) => void;
   /** 값이 바뀔 때마다 시점을 그 방위각으로 돌린다(건물 카드 탭) */
@@ -38,7 +40,7 @@ interface Props {
 const STATE_MS = 120;
 
 /** 네이버 거리뷰(WebView). 키가 없으면 렌더하지 않는다(호출 측에서 NAVER_PANORAMA_ENABLED 확인). */
-export function PanoramaView({latitude, longitude, nonce, onAzimuth, labels, onFov, onPosition, turnTo, onUnavailable}: Props) {
+export function PanoramaView({latitude, longitude, nonce, onAzimuth, labels, onFov, onPosition, onLabelPress, turnTo, onUnavailable}: Props) {
   const ref = useRef<React.ComponentRef<typeof WebView>>(null);
   // 초기 위치로만 HTML 을 만든다. 이후 위치 변경은 스크립트로 전달해 WebView 를 다시 로드하지 않는다.
   const initial = useRef({latitude, longitude});
@@ -124,6 +126,8 @@ export function PanoramaView({latitude, longitude, nonce, onAzimuth, labels, onF
       }
     } else if (m.type === 'position') {
       onPosition?.(m.lat, m.lon);
+    } else if (m.type === 'label') {
+      onLabelPress?.(m.id);
     } else if (m.type === 'status' && isPanoramaAvailable(m.status)) {
       shown.current = true;
     } else if (m.type === 'status') {

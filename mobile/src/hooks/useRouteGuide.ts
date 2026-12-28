@@ -7,7 +7,7 @@ import {useRoute} from './useRoute';
  * AR 길안내 상태. 안내를 시작한 위치에서 경로를 한 번 받아 두고, 이동은 경로 위 진행으로 계산한다
  * (걸을 때마다 서버에 다시 묻지 않는다). 경로에서 REROUTE_METERS 이상 벗어나면 그 위치에서 다시 찾는다.
  */
-export function useRouteGuide(here: Pt | null, azimuth: number) {
+export function useRouteGuide(here: Pt | null, azimuth: number | null) {
   const targetId = useAppStore(s => s.routeTargetId);
   const [origin, setOrigin] = useState<Pt | null>(null);
 
@@ -20,7 +20,11 @@ export function useRouteGuide(here: Pt | null, azimuth: number) {
 
   const query = useRoute(origin ?? {latitude: 0, longitude: 0}, origin ? targetId : null);
   const route = targetId !== null ? query.data ?? null : null;
-  const state = useMemo(() => (route && here ? guide(route.points, here, azimuth) : null), [route, here, azimuth]);
+  // 방위를 아직 모르면(센서 첫 값 전) 화살표 방향을 정할 수 없다
+  const state = useMemo(
+    () => (route && here && azimuth !== null ? guide(route.points, here, azimuth) : null),
+    [route, here, azimuth],
+  );
 
   useEffect(() => {
     if (here && state && state.instruction !== 'arrived' && state.offRouteMeters > REROUTE_METERS) {

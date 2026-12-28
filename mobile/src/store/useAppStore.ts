@@ -19,6 +19,9 @@ interface AppState {
   setAuthToken: (token: string | null) => void;
   userLocation: {latitude: number; longitude: number} | null;
   setUserLocation: (loc: {latitude: number; longitude: number} | null) => void;
+  /** AR 현장·AR 가상의 화면 도구(거리 칩·미니맵·상태 표시 등)를 숨겼는가. 두 화면이 같은 값을 쓴다. 이번 실행 동안 유지. */
+  arControlsHidden: boolean;
+  setArControlsHidden: (hidden: boolean) => void;
 }
 
 export const useAppStore = create<AppState>(set => ({
@@ -34,4 +37,6 @@ export const useAppStore = create<AppState>(set => ({
   setAuthToken: token => set({authToken: token}),
   userLocation: null,
   setUserLocation: loc => set({userLocation: loc}),
+  arControlsHidden: false,
+  setArControlsHidden: hidden => set({arControlsHidden: hidden}),
 }));
