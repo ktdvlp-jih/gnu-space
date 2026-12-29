@@ -43,6 +43,7 @@ async def rag_answer_stream(question: str, contexts: list[str]) -> AsyncIterator
 
     stream = await client.chat.completions.create(
         model=settings.chat_model,
+        reasoning_effort=settings.reasoning_effort,
         messages=_rag_messages(question, contexts),
         stream=True,
     )
@@ -58,6 +59,7 @@ async def rag_answer(question: str, contexts: list[str]) -> str:
     context_block = "\n\n".join(f"- {c}" for c in contexts)
     response = await client.chat.completions.create(
         model=settings.chat_model,
+        reasoning_effort=settings.reasoning_effort,
         messages=[
             {
                 "role": "system",
@@ -78,6 +80,7 @@ async def vision_building_hint(image_b64: str) -> str:
 
     response = await client.chat.completions.create(
         model=settings.vision_model,
+        reasoning_effort=settings.reasoning_effort,
         messages=[
             {
                 "role": "user",

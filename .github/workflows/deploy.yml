@@ -1,6 +1,9 @@
 name: Deploy (self-hosted)
 
-# master 푸시 시 Ubuntu 서버 self-hosted runner에서 docker compose 배포
+# Ubuntu 서버 self-hosted runner에서 docker compose 배포
+# - 수동: Actions 탭 > Deploy (self-hosted) > Run workflow
+# - 자동(main 푸시): 저장소 변수 DEPLOY_AUTO=true 일 때만. 기본은 꺼짐 — 러너를 등록하는 순간
+#   대기 중이던 푸시가 승인 없이 배포되는 일을 막는다. 첫 수동 배포를 확인한 뒤 켠다.
 # Runner 라벨: self-hosted, linux, gnu-space
 # Secrets: DEPLOY_JWT_SECRET, DEPLOY_DB_PASSWORD, DEPLOY_MOBILE_PASSWORD_HASH(필수, BCrypt), OPENAI_API_KEY(optional), INTERNAL_API_KEY(optional)
 #   INTERNAL_API_KEY 미설정 시 ai-service 의 /embeddings/sync 는 503(비활성)로 동작한다
@@ -9,7 +12,7 @@ on:
   push:
     branches: [master, main]
     paths:
-      - 'backend/**'
+      - 'backend-nestjs/**'
       - 'ai-service/**'
       - 'deploy/**'
       - '.github/workflows/deploy.yml'
@@ -17,6 +20,7 @@ on:
 
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_AUTO == 'true'
     runs-on: [self-hosted, linux, gnu-space]
     defaults:
       run:
@@ -33,6 +37,7 @@ jobs:
           INTERNAL_API_KEY: ${{ secrets.INTERNAL_API_KEY }}
         run: |
           set -euo pipefail
+          umask 077
           test -n "${AUTH_MOBILE_PASSWORD_HASH}" || { echo "DEPLOY_MOBILE_PASSWORD_HASH 시크릿이 비어 있습니다" >&2; exit 1; }
           cat > .env <<EOF
           POSTGRES_DB=gnu_space
